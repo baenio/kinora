@@ -54,6 +54,7 @@ html {
 
 body {
   margin: 0;
+  padding-top: 76px;
   background:
     radial-gradient(1200px 600px at 15% -10%, rgba(168, 123, 39, 0.08), transparent 60%),
     radial-gradient(900px 500px at 100% 0%, rgba(140, 59, 63, 0.06), transparent 55%),
@@ -226,10 +227,12 @@ a:hover {
 
 .site-header {
   border-bottom: 1px solid var(--rule);
-  background: rgba(245, 241, 232, 0.92);
-  backdrop-filter: blur(8px);
-  position: sticky;
+  background: var(--paper);
+  box-shadow: 0 1px 0 rgba(29, 36, 48, 0.04);
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 20;
 }
 
