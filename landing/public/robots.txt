@@ -1,0 +1,3 @@
+﻿User-agent: *
+Allow: /
+Sitemap: https://kinora.baen.io/sitemap.xml
