@@ -1,5 +1,9 @@
 name: Release
 
+# Release notes are written from the commits since the previous tag. Set the
+# OPENCODE_API_KEY secret and the OPENCODE_MODEL repository variable to have
+# OpenCode write them; otherwise a plain list is used.
+
 on:
   push:
     tags:
@@ -98,40 +102,31 @@ jobs:
           if [ -n "$previous" ]; then range="$previous..HEAD"; else range="HEAD"; fi
           git log --pretty=format:'- %s (%h)' "$range" > changes.txt
 
-      - name: Write AI release notes
-        id: notes
+      - name: Write release notes
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
         run: |
           set -eu
-          if [ -z "${OPENCODE_API_KEY:-}" ] || [ -z "${OPENCODE_MODEL:-}" ]; then
-            echo "AI notes are not configured; GitHub will generate release notes."
-            echo "ai=0" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          npm install --global opencode-ai >/dev/null 2>&1 || true
-          opencode run --model "$OPENCODE_MODEL" --archived --auto \
-            "You write release notes for Kinora, a private family tree app for the desktop and the browser. Using only the commit summaries below, write GitHub release notes in Markdown with short headings (Highlights, Fixes, Under the hood). Be warm and concrete, mention user-visible changes, and do not invent features. Output only the notes, with no preamble.
+          if [ -n "${OPENCODE_API_KEY:-}" ] && [ -n "${OPENCODE_MODEL:-}" ]; then
+            npm install --global opencode-ai >/dev/null 2>&1 || true
+            opencode run --model "$OPENCODE_MODEL" --archived --auto \
+              "You write release notes for Kinora, a private family tree app for the desktop and the browser. Using only the commit summaries below, write GitHub release notes in Markdown with short headings (Highlights, Fixes, Under the hood). Be warm and concrete, mention user-visible changes, and do not invent features. Output only the notes, with no preamble.
 
-          $(cat changes.txt)" > NOTES.md 2>/dev/null || true
-          sed -i 's/\x1b\[[0-9;]*m//g' NOTES.md 2>/dev/null || true
-          if [ -s NOTES.md ]; then
-            echo "ai=1" >> "$GITHUB_OUTPUT"
-          else
-            echo "ai=0" >> "$GITHUB_OUTPUT"
+            $(cat changes.txt)" > NOTES.md 2>/dev/null || true
+            sed -i 's/\x1b\[[0-9;]*m//g' NOTES.md 2>/dev/null || true
           fi
+          if [ ! -s NOTES.md ]; then
+            {
+              echo "## What changed"
+              echo
+              cat changes.txt
+            } > NOTES.md
+          fi
+          cat NOTES.md
 
-      - name: Create release with AI notes
-        if: steps.notes.outputs.ai == '1'
+      - name: Create release
         uses: softprops/action-gh-release@v2
         with:
           body_path: NOTES.md
-          files: artifacts/**/*
-
-      - name: Create release with generated notes
-        if: steps.notes.outputs.ai != '1'
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
           files: artifacts/**/*
