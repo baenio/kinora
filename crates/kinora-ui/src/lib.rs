@@ -13,6 +13,7 @@ pub mod platform;
 pub mod theme;
 pub mod views;
 pub mod widgets;
+pub mod window_frame;
 
 pub use app::{KinoraApp, View};
 pub use i18n::Language;

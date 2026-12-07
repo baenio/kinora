@@ -31,6 +31,17 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Kinora",
         options,
-        Box::new(move |cc| Ok(Box::new(kinora_ui::KinoraApp::new(cc, initial.clone())))),
+        Box::new(move |cc| {
+            #[cfg(target_os = "windows")]
+            {
+                use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                if let Ok(handle) = cc.window_handle() {
+                    if let RawWindowHandle::Win32(win) = handle.as_raw() {
+                        kinora_ui::window_frame::set_hwnd(win.hwnd.get());
+                    }
+                }
+            }
+            Ok(Box::new(kinora_ui::KinoraApp::new(cc, initial.clone())))
+        }),
     )
 }

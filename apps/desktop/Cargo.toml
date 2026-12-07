@@ -19,3 +19,4 @@ winres = "0.1"
 [dependencies]
 kinora-ui = { workspace = true }
 eframe = { workspace = true }
+raw-window-handle = "0.6"

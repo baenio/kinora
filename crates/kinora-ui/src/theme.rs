@@ -490,6 +490,7 @@ pub fn apply(ctx: &egui::Context, settings: &ProjectSettings, system_dark: bool)
 
     set_round_scale(settings.corners.scale());
     set_animation(settings);
+    crate::window_frame::set_rounded(settings.corners.scale() > 0.0);
     ctx.data_mut(|data| data.insert_temp(egui::Id::new("kinora-colors"), c));
     ensure_fonts(ctx, settings);
 
