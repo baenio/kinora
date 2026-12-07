@@ -226,7 +226,7 @@ pub fn colors(settings: &ProjectSettings, theme: EffectiveTheme) -> Colors {
             border_strong: rgb(0x455848),
             text: rgb(0xf0ecdf),
             muted: rgb(0xabb6a8),
-            faint: rgb(0x849184),
+            faint: rgb(0x9fad9f),
             accent,
             accent_hover,
             accent_soft,
@@ -265,7 +265,7 @@ pub fn colors(settings: &ProjectSettings, theme: EffectiveTheme) -> Colors {
             border_strong: rgb(0xbcae96),
             text: rgb(0x18221a),
             muted: rgb(0x55604f),
-            faint: rgb(0x737d6b),
+            faint: rgb(0x626c5b),
             accent,
             accent_hover,
             accent_soft,
@@ -672,7 +672,7 @@ mod tests {
                     contrast(c.muted, c.bg)
                 );
                 assert!(
-                    contrast(c.faint, c.card) >= 3.0,
+                    contrast(c.faint, c.card) >= 4.5,
                     "{palette:?} {theme:?} faint on card: {}",
                     contrast(c.faint, c.card)
                 );
