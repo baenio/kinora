@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "bash scripts/build-web-vercel.sh",
+  "outputDirectory": "apps/web/dist",
+  "installCommand": "echo \"Kinora has no Node dependencies\"",
+  "framework": null
+}

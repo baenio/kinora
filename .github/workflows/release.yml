@@ -1,0 +1,137 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    name: Desktop ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: windows
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: macos-arm64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            artifact: macos-x64
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            artifact: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libxkbcommon-dev libwayland-dev libx11-dev libxi-dev \
+            libxcursor-dev libxrandr-dev libxinerama-dev libgl1-mesa-dev
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }} -p kinora-desktop
+
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/kinora-desktop" dist/
+          cp README.md LICENSE-MIT LICENSE-APACHE dist/
+          tar -czf "kinora-${{ matrix.artifact }}.tar.gz" -C dist .
+          shasum -a 256 "kinora-${{ matrix.artifact }}.tar.gz" > "kinora-${{ matrix.artifact }}.tar.gz.sha256"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\kinora-desktop.exe" dist\
+          Copy-Item README.md,LICENSE-MIT,LICENSE-APACHE dist\
+          Compress-Archive -Path dist\* -DestinationPath "kinora-${{ matrix.artifact }}.zip"
+          (Get-FileHash "kinora-${{ matrix.artifact }}.zip" -Algorithm SHA256).Hash |
+            Out-File "kinora-${{ matrix.artifact }}.zip.sha256"
+
+      - name: Upload archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinora-${{ matrix.artifact }}
+          path: |
+            kinora-${{ matrix.artifact }}.*
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub release
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect commits
+        run: |
+          set -eu
+          previous=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          if [ -n "$previous" ]; then range="$previous..HEAD"; else range="HEAD"; fi
+          git log --pretty=format:'- %s (%h)' "$range" > changes.txt
+
+      - name: Write AI release notes
+        id: notes
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
+        run: |
+          set -eu
+          if [ -z "${OPENCODE_API_KEY:-}" ] || [ -z "${OPENCODE_MODEL:-}" ]; then
+            echo "AI notes are not configured; GitHub will generate release notes."
+            echo "ai=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          npm install --global opencode-ai >/dev/null 2>&1 || true
+          opencode run --model "$OPENCODE_MODEL" --archived --auto \
+            "You write release notes for Kinora, a private family tree app for the desktop and the browser. Using only the commit summaries below, write GitHub release notes in Markdown with short headings (Highlights, Fixes, Under the hood). Be warm and concrete, mention user-visible changes, and do not invent features. Output only the notes, with no preamble.
+
+          $(cat changes.txt)" > NOTES.md 2>/dev/null || true
+          sed -i 's/\x1b\[[0-9;]*m//g' NOTES.md 2>/dev/null || true
+          if [ -s NOTES.md ]; then
+            echo "ai=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "ai=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create release with AI notes
+        if: steps.notes.outputs.ai == '1'
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: NOTES.md
+          files: artifacts/**/*
+
+      - name: Create release with generated notes
+        if: steps.notes.outputs.ai != '1'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: artifacts/**/*
