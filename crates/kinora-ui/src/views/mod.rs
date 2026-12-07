@@ -1,0 +1,13 @@
+pub mod charts;
+pub mod home;
+pub mod media;
+pub mod people;
+pub mod person;
+pub mod places;
+pub mod reports;
+pub mod research;
+pub mod settings;
+pub mod sources;
+pub mod statistics;
+pub mod timeline;
+pub mod welcome;

@@ -1,0 +1,17 @@
+[package]
+name = "kinora-gedcom"
+description = "GEDCOM 5.5.1 import and export for Kinora."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+kinora-core = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]

@@ -1,0 +1,22 @@
+[package]
+name = "kinora-cli"
+description = "Kinora command line, JSON control channel and MCP server."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "kinora"
+path = "src/main.rs"
+
+[dependencies]
+kinora-core = { workspace = true }
+kinora-gedcom = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }

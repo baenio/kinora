@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14351f">
+  <title>Kinora — your family workbench</title>
+  <meta name="description" content="Kinora runs entirely in your browser: a local-first family tree, charts, sources and research. Built in Rust and WebAssembly.">
+  <meta property="og:title" content="Kinora — your family workbench">
+  <meta property="og:description" content="A local-first genealogy workbench, now in your browser. Rust and WebAssembly.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="./favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./site.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #f4efdf;
+      --muted: #a9b5a6;
+      --forest: #14351f;
+      --deep: #0d1a12;
+      --leaf: #9bd05b;
+      --paper: #f6f1e6;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      background: var(--deep); color: var(--ink);
+      font-family: Inter, Segoe UI, system-ui, sans-serif;
+    }
+    #kinora-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      display: block; outline: none; touch-action: none;
+      background: var(--deep);
+    }
+    #splash {
+      position: fixed; inset: 0; z-index: 5;
+      display: grid; place-items: center;
+      background:
+        radial-gradient(1100px 700px at 25% 10%, rgba(155, 208, 91, 0.16), transparent 60%),
+        radial-gradient(900px 600px at 85% 90%, rgba(201, 162, 82, 0.12), transparent 60%),
+        var(--deep);
+      transition: opacity 420ms ease, visibility 420ms ease;
+    }
+    #splash.hidden { opacity: 0; visibility: hidden; }
+    .splash-inner { text-align: center; padding: 32px; max-width: 520px; }
+    .mark {
+      width: 96px; height: 96px; border-radius: 26px; margin: 0 auto 22px;
+      background: var(--paper); display: grid; place-items: center;
+      box-shadow: 0 24px 70px rgba(0,0,0,0.45);
+    }
+    .mark img { width: 76px; height: 76px; display: block; }
+    h1 {
+      font-family: Fraunces, Georgia, serif; font-weight: 600;
+      font-size: clamp(42px, 7vw, 68px); letter-spacing: -0.03em;
+      margin: 0 0 6px; color: var(--ink);
+    }
+    .tagline {
+      font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase;
+      color: var(--leaf); font-weight: 600;
+    }
+    #status {
+      margin-top: 26px; font-size: 13px; color: var(--muted);
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+    }
+    .spinner {
+      width: 13px; height: 13px; border-radius: 50%;
+      border: 2px solid rgba(169,181,166,0.25); border-top-color: var(--leaf);
+      animation: spin 900ms linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #failure {
+      display: none; margin-top: 22px; text-align: left;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px; padding: 16px 18px; font-size: 12.5px; color: #f0c9bd;
+      max-height: 220px; overflow: auto; white-space: pre-wrap;
+    }
+    body.app-ready .foot, body.app-ready #splash { display: none !important; }
+    .foot {
+      position: fixed; bottom: 18px; left: 0; right: 0; text-align: center;
+      font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase;
+      color: rgba(169,181,166,0.5); z-index: 6; pointer-events: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .spinner { animation: none; }
+      #splash { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="kinora-canvas" tabindex="0" aria-label="Kinora family tree application"></canvas>
+
+  <div id="splash">
+    <div class="splash-inner">
+      <div class="mark"><img src="./icon.png" alt="Kinora"></div>
+      <div class="tagline">Your family workbench</div>
+      <h1>Kinora</h1>
+      <div id="status"><span class="spinner"></span><span id="status-text">Loading the workbench…</span></div>
+      <div id="failure"></div>
+    </div>
+  </div>
+  <div class="foot">Runs locally in this tab · WebAssembly · no account</div>
+
+  <script>
+    // File + storage bridge used by the Rust application.
+    window.kinora_open_text = function () {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.kin,.json,.ged,.gedcom,application/json,text/plain';
+      input.style.display = 'none';
+      document.body.appendChild(input);
+      input.addEventListener('change', async () => {
+        const file = input.files && input.files[0];
+        if (!file) { input.remove(); return; }
+        try {
+          const text = await file.text();
+          window.__kinora_file = JSON.stringify({ name: file.name, text: text });
+        } catch (error) {
+          console.error('Kinora: could not read file', error);
+        } finally {
+          input.remove();
+        }
+      });
+      input.click();
+    };
+    window.kinora_take_file = function () {
+      const value = window.__kinora_file || null;
+      window.__kinora_file = null;
+      return value;
+    };
+    window.kinora_save_text = function (name, text) {
+      const blob = new Blob([text], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = name || 'kinora-project.kin';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    };
+    window.kinora_storage_get = function (key) {
+      try { return localStorage.getItem(key); } catch (_) { return null; }
+    };
+    window.kinora_storage_set = function (key, value) {
+      try { localStorage.setItem(key, value); } catch (_) { /* private mode */ }
+    };
+    window.kinora_storage_remove = function (key) {
+      try { localStorage.removeItem(key); } catch (_) { /* private mode */ }
+    };
+
+    (async function boot() {
+      const statusText = document.getElementById('status-text');
+      const splash = document.getElementById('splash');
+      const failure = document.getElementById('failure');
+      try {
+        statusText.textContent = 'Starting WebAssembly…';
+        const module = await import('./pkg/kinora_web.js');
+        await module.default();
+        statusText.textContent = 'Opening the workbench…';
+        const handle = new module.WebHandle();
+        await handle.start(document.getElementById('kinora-canvas'));
+        window.__kinora_handle = handle;
+        splash.classList.add('hidden');
+        document.body.classList.add('app-ready');
+        setTimeout(() => { if (splash.parentNode) splash.remove(); }, 700);
+        document.getElementById('kinora-canvas').focus();
+        setInterval(() => {
+          if (handle.has_panicked && handle.has_panicked()) {
+            splash.classList.remove('hidden');
+            statusText.textContent = 'The application crashed';
+            failure.style.display = 'block';
+            failure.textContent = handle.panic_message ? handle.panic_message() : 'Unknown panic';
+          }
+        }, 1500);
+      } catch (error) {
+        console.error('Kinora failed to start', error);
+        statusText.textContent = 'Could not start Kinora';
+        failure.style.display = 'block';
+        failure.textContent = String(error && error.stack ? error.stack : error);
+      }
+    })();
+  </script>
+</body>
+</html>
