@@ -82,30 +82,6 @@ fn onboarding_view(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                         app.new_project("The Lindqvist Family", true);
                     }
                 });
-                ui.add_space(26.0);
-                ui.horizontal(|ui| {
-                    for (title, body, icon) in [
-                        ("Local-first", "Your project is a plain .kin file. No account, no sync.", "house"),
-                        ("GEDCOM native", "Import and export 5.5.1 and 7.0.18 at any time.", "refresh-cw"),
-                        ("Agent-ready", "CLI, JSON-RPC and MCP server ship in the same repo.", "command"),
-                    ] {
-                        Frame::none()
-                            .fill(c.panel_alt)
-                            .rounding(Rounding::same(12.0))
-                            .inner_margin(Margin::same(14.0))
-                            .show(ui, |ui| {
-                                ui.set_width(180.0);
-                                crate::lucide::icon(ui, icon, 18.0, c.accent);
-                                ui.label(
-                                    RichText::new(title)
-                                        .size(13.0)
-                                        .family(theme::strong())
-                                        .color(c.text),
-                                );
-                                ui.label(RichText::new(body).size(11.0).color(c.muted));
-                            });
-                    }
-                });
             });
         });
     let _ = response;

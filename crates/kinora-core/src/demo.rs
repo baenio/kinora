@@ -1023,10 +1023,7 @@ fn marriage(year: i32, month: u8, day: u8, place: Option<String>, source: Option
 
 /// A tiny empty tree with one person, used for "New project".
 pub fn starter_project(title: &str) -> Project {
-    let mut project = Project::new(title);
-    let id = project.create_person(Name::default(), Sex::Unknown);
-    project.set_home(Some(&id));
-    project
+    Project::new(title)
 }
 
 /// A person record for tests and CLI fixtures.
