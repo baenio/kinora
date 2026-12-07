@@ -30,7 +30,11 @@ No account, no sync service, no cloud round-trip between you and your work.
   Gramps, MacFamilyTree and other programs; export either generation.
 - **Four interface languages.** English, German, Spanish and French, remembered
   with the tree.
-- **Light and dark themes**, five palettes, three densities and adjustable type.
+- **Make it yours.** Light, dark or system theme, five palettes, any accent
+  colour, four corner treatments, a collapsible sidebar, four interface fonts,
+  three heading fonts, adjustable type, and quick animations you can switch off.
+- **Autosave that never stops.** Write on every change, every few seconds, or
+  when the window loses focus — chosen in Settings.
 - **Keyboard-first.** A command palette on `Ctrl K`, `Ctrl N` for a person,
   `Ctrl S` to save.
 - **Agent-ready.** A CLI, JSON-RPC and an MCP server over the same project format.
