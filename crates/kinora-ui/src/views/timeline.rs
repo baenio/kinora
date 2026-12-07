@@ -174,7 +174,7 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                 let response = egui::Frame::none()
                     .fill(c.card)
                     .stroke(Stroke::new(1.0_f32, c.border))
-                    .rounding(egui::Rounding::same(10.0))
+                    .rounding(theme::round(10.0))
                     .inner_margin(egui::Margin::same(12.0))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());

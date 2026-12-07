@@ -1,8 +1,7 @@
 //! The start screen: a small library of family trees.
 
 use eframe::egui::{
-    self, Align, Align2, Color32, Frame, Id, Layout, Margin, Order, RichText, Rounding, Sense,
-    Stroke, Vec2,
+    self, Align, Align2, Color32, Frame, Id, Layout, Margin, Order, RichText, Sense, Stroke, Vec2,
 };
 
 use crate::app::{KinoraApp, WelcomeDialog};
@@ -78,10 +77,6 @@ fn draw_top(app: &mut KinoraApp, ctx: &egui::Context, c: &Colors) {
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     crate::app::window_controls(ui, ctx, c);
-                    let theme_icon = if c.dark { "sun" } else { "moon" };
-                    if widgets::icon_button(ui, theme_icon, "Toggle theme").clicked() {
-                        app.toggle_theme();
-                    }
                     ui.menu_button(RichText::new(app.lang().native_label()).size(12.5), |ui| {
                         for language in crate::i18n::Language::ALL {
                             let selected = language == app.lang();
@@ -160,7 +155,7 @@ fn empty_state(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
     Frame::none()
         .fill(c.card)
         .stroke(Stroke::new(1.0_f32, c.border))
-        .rounding(Rounding::same(18.0))
+        .rounding(theme::round(18.0))
         .inner_margin(Margin::same(36.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -230,15 +225,15 @@ fn project_card(
     let card = Frame::none()
         .fill(c.card)
         .stroke(Stroke::new(1.0_f32, c.border))
-        .rounding(Rounding::same(14.0))
+        .rounding(theme::round(14.0))
         .inner_margin(Margin::symmetric(16.0, 12.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
                 ui.painter()
-                    .rect_filled(rect, Rounding::same(11.0), c.accent_soft);
-                crate::lucide::paint(ui.painter(), rect.shrink(11.0), "trees", c.accent);
+                    .rect_filled(rect, theme::round(11.0), c.accent_soft);
+                crate::lucide::paint(ui.painter(), rect.shrink(12.0), "trees", c.accent);
 
                 ui.add_space(8.0);
                 let buttons = 178.0;
@@ -312,7 +307,7 @@ fn actions(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
     Frame::none()
         .fill(c.panel_alt)
         .stroke(Stroke::new(1.0_f32, c.border))
-        .rounding(Rounding::same(14.0))
+        .rounding(theme::round(14.0))
         .inner_margin(Margin::same(18.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -383,7 +378,7 @@ fn dialogs(app: &mut KinoraApp, ctx: &egui::Context, c: &Colors) {
                 .interact(screen, Id::new("welcome-backdrop-hit"), Sense::click())
                 .clicked();
             ui.painter()
-                .rect_filled(screen, Rounding::same(0.0), Color32::from_black_alpha(110));
+                .rect_filled(screen, theme::round(0.0), Color32::from_black_alpha(110));
         });
 
     let mut result = DialogResult::None;
@@ -484,6 +479,7 @@ fn dialogs(app: &mut KinoraApp, ctx: &egui::Context, c: &Colors) {
 
 fn window(ctx: &egui::Context, c: &Colors, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     egui::Window::new(title)
+        .order(Order::Foreground)
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .collapsible(false)
         .resizable(false)
@@ -492,7 +488,7 @@ fn window(ctx: &egui::Context, c: &Colors, title: &str, add: impl FnOnce(&mut eg
             Frame::none()
                 .fill(c.panel)
                 .stroke(Stroke::new(1.0_f32, c.border_strong))
-                .rounding(Rounding::same(14.0))
+                .rounding(theme::round(14.0))
                 .inner_margin(Margin::same(20.0)),
         )
         .show(ctx, |ui| {

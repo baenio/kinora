@@ -31,8 +31,8 @@ pub use media::{Media, MediaKind};
 pub use person::{Name, Person, Sex};
 pub use place::Place;
 pub use project::{
-    Density, EventOwner, Meta, Palette, ParentKind, Project, ProjectSettings, SearchHit,
-    SearchKind, Severity, ThemeMode, ValidationIssue,
+    AutosaveMode, CornerStyle, Density, EventOwner, Meta, Palette, ParentKind, Project,
+    ProjectSettings, SearchHit, SearchKind, Severity, ThemeMode, ValidationIssue,
 };
 pub use relation::Relation;
 pub use reports::ReportKind;

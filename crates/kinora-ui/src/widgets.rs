@@ -1,11 +1,16 @@
+//! Shared widgets. Heights, radii, paddings and icon sizes come from the
+//! design tokens in `theme`, so every control lines up with its neighbours.
+
 use eframe::egui::{
-    self, Align, Align2, Color32, Frame, Layout, Margin, Rect, Response, RichText, Rounding, Sense,
-    Stroke, Ui, Vec2,
+    self, Align, Align2, Color32, Frame, Layout, Margin, Rect, Response, RichText, Sense, Stroke,
+    Ui, Vec2,
 };
 
 use crate::theme::{self, Colors};
 
-pub const CARD_RADIUS: f32 = 14.0;
+pub const CARD_RADIUS: f32 = theme::RADIUS_LG;
+pub const BUTTON_RADIUS: f32 = 9.0;
+pub const BUTTON_HEIGHT: f32 = theme::CONTROL_H;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
@@ -25,12 +30,16 @@ pub enum Icon {
     Restore,
 }
 
+// ---------------------------------------------------------------------------
+// Surfaces
+// ---------------------------------------------------------------------------
+
 pub fn card<R>(ui: &mut Ui, c: &Colors, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
     Frame::none()
         .fill(c.card)
         .stroke(Stroke::new(1.0_f32, c.border))
-        .rounding(Rounding::same(CARD_RADIUS))
-        .inner_margin(Margin::same(18.0))
+        .rounding(theme::round(CARD_RADIUS))
+        .inner_margin(Margin::same(theme::GAP_LG))
         .show(ui, add)
 }
 
@@ -42,152 +51,220 @@ pub fn soft_card<R>(
     Frame::none()
         .fill(c.panel_alt)
         .stroke(Stroke::new(1.0_f32, c.border))
-        .rounding(Rounding::same(CARD_RADIUS))
-        .inner_margin(Margin::same(16.0))
+        .rounding(theme::round(CARD_RADIUS))
+        .inner_margin(Margin::same(theme::GAP_LG))
         .show(ui, add)
+}
+
+// ---------------------------------------------------------------------------
+// Buttons
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Primary,
+    Secondary,
+    Ghost,
+    Danger,
+}
+
+fn danger_foreground(c: &Colors) -> Color32 {
+    if theme::contrast(c.danger, Color32::WHITE) >= theme::contrast(c.danger, c.bg) {
+        Color32::WHITE
+    } else {
+        c.bg
+    }
+}
+
+fn button(ui: &mut Ui, text: &str, icon: Option<&str>, kind: Kind, c: &Colors) -> Response {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_string(), theme::strong_font(13.0), c.text);
+    let icon_space = if icon.is_some() {
+        theme::ICON_SM + theme::GAP_SM
+    } else {
+        0.0
+    };
+    let width = galley.size().x + icon_space + 28.0;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, BUTTON_HEIGHT), Sense::click());
+    let hover = theme::anim(ui.ctx(), response.id, response.hovered());
+    let focused = response.has_focus();
+
+    let (fill, stroke, ink) = match kind {
+        Kind::Primary => (
+            theme::mix(c.accent, c.accent_hover, hover),
+            Stroke::NONE,
+            c.on_accent,
+        ),
+        Kind::Secondary => {
+            let fill = theme::mix(c.card, c.panel_alt, hover);
+            let stroke = if hover > 0.2 {
+                Stroke::new(1.0_f32, theme::mix(c.border, c.border_strong, hover))
+            } else {
+                Stroke::new(1.0_f32, c.border)
+            };
+            (fill, stroke, c.text)
+        }
+        Kind::Ghost => (
+            theme::alpha(c.panel_alt, (200.0 * hover) as u8),
+            Stroke::NONE,
+            theme::mix(c.muted, c.text, hover),
+        ),
+        Kind::Danger => (
+            theme::mix(c.danger, theme::mix(c.danger, Color32::WHITE, 0.08), hover),
+            Stroke::NONE,
+            danger_foreground(c),
+        ),
+    };
+
+    ui.painter()
+        .rect(rect, theme::round(BUTTON_RADIUS), fill, stroke);
+    if focused {
+        ui.painter().rect_stroke(
+            rect.expand(1.5),
+            theme::round(BUTTON_RADIUS + 1.5),
+            Stroke::new(2.0_f32, c.accent),
+        );
+    }
+
+    let mut text_left = rect.left() + 14.0;
+    if let Some(icon) = icon {
+        crate::lucide::paint(
+            ui.painter(),
+            Rect::from_center_size(
+                egui::pos2(text_left + theme::ICON_SM / 2.0, rect.center().y),
+                Vec2::splat(theme::ICON_SM),
+            ),
+            icon,
+            ink,
+        );
+        text_left += theme::ICON_SM + theme::GAP_SM;
+    }
+    ui.painter().galley(
+        egui::pos2(text_left, rect.center().y - galley.size().y / 2.0),
+        galley,
+        ink,
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
     let c = colors(ui);
-    ui.add(
-        egui::Button::new(
-            RichText::new(text)
-                .color(c.on_accent)
-                .family(theme::strong())
-                .size(13.5),
-        )
-        .fill(c.accent)
-        .stroke(Stroke::NONE)
-        .rounding(Rounding::same(9.0))
-        .min_size(Vec2::new(0.0, 32.0)),
-    )
+    button(ui, text, None, Kind::Primary, &c)
 }
 
 pub fn accent_button(ui: &mut Ui, text: &str, c: &Colors) -> Response {
-    ui.add(
-        egui::Button::new(
-            RichText::new(text)
-                .color(c.on_accent)
-                .family(theme::strong())
-                .size(13.5),
-        )
-        .fill(c.accent)
-        .stroke(Stroke::NONE)
-        .rounding(Rounding::same(9.0))
-        .min_size(Vec2::new(0.0, 32.0)),
-    )
+    button(ui, text, None, Kind::Primary, c)
 }
 
 pub fn danger_button(ui: &mut Ui, text: &str, c: &Colors) -> Response {
-    ui.add(
-        egui::Button::new(
-            RichText::new(text)
-                .color(c.on_accent)
-                .family(theme::strong())
-                .size(13.5),
-        )
-        .fill(c.danger)
-        .stroke(Stroke::NONE)
-        .rounding(Rounding::same(9.0))
-        .min_size(Vec2::new(0.0, 32.0)),
-    )
+    button(ui, text, None, Kind::Danger, c)
 }
 
 pub fn secondary_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(
-        egui::Button::new(RichText::new(text).size(13.5))
-            .rounding(Rounding::same(9.0))
-            .min_size(Vec2::new(0.0, 32.0)),
-    )
+    let c = colors(ui);
+    button(ui, text, None, Kind::Secondary, &c)
 }
 
 pub fn ghost_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(
-        egui::Button::new(RichText::new(text).size(13.5))
-            .frame(false)
-            .rounding(Rounding::same(8.0)),
-    )
+    let c = colors(ui);
+    button(ui, text, None, Kind::Ghost, &c)
 }
 
 pub fn icon_button(ui: &mut Ui, name: &str, tooltip: &str) -> Response {
     let c = colors(ui);
-    crate::lucide::button(ui, name, tooltip, &c)
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(theme::CONTROL_H), Sense::click());
+    let hover = theme::anim(ui.ctx(), response.id, response.hovered());
+    if hover > 0.01 {
+        ui.painter().rect_filled(
+            rect,
+            theme::round(BUTTON_RADIUS - 1.0),
+            theme::alpha(c.panel_alt, (235.0 * hover) as u8),
+        );
+    }
+    crate::lucide::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(theme::ICON_MD)),
+        name,
+        theme::mix(c.muted, c.text, hover),
+    );
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.shrink(1.0),
+            theme::round(BUTTON_RADIUS - 1.0),
+            Stroke::new(2.0_f32, c.accent),
+        );
+    }
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tooltip)
+}
+
+/// A primary action that fills the available width, for the navigation rail.
+pub fn primary_button_full(ui: &mut Ui, icon: &str, text: &str) -> Response {
+    let c = colors(ui);
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, BUTTON_HEIGHT), Sense::click());
+    let hover = theme::anim(ui.ctx(), response.id, response.hovered());
+    ui.painter().rect_filled(
+        rect,
+        theme::round(BUTTON_RADIUS),
+        theme::mix(c.accent, c.accent_hover, hover),
+    );
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand(1.5),
+            theme::round(BUTTON_RADIUS + 1.5),
+            Stroke::new(2.0_f32, c.accent),
+        );
+    }
+    let galley =
+        ui.painter()
+            .layout_no_wrap(text.to_string(), theme::strong_font(13.0), c.on_accent);
+    let group = theme::ICON_SM + theme::GAP_SM + galley.size().x;
+    let left = rect.center().x - group / 2.0;
+    crate::lucide::paint(
+        ui.painter(),
+        Rect::from_center_size(
+            egui::pos2(left + theme::ICON_SM / 2.0, rect.center().y),
+            Vec2::splat(theme::ICON_SM),
+        ),
+        icon,
+        c.on_accent,
+    );
+    ui.painter().galley(
+        egui::pos2(
+            left + theme::ICON_SM + theme::GAP_SM,
+            rect.center().y - galley.size().y / 2.0,
+        ),
+        galley,
+        c.on_accent,
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub fn primary_button_icon(ui: &mut Ui, icon: &str, text: &str) -> Response {
     let c = colors(ui);
-    let galley =
-        ui.painter()
-            .layout_no_wrap(text.to_string(), theme::strong_font(13.5), c.on_accent);
-    let width = galley.size().x + 52.0;
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 32.0), Sense::click());
-    let fill = if response.hovered() {
-        c.accent_hover
-    } else {
-        c.accent
-    };
-    ui.painter().rect_filled(rect, Rounding::same(9.0), fill);
-    crate::lucide::paint(
-        ui.painter(),
-        Rect::from_center_size(
-            egui::pos2(rect.left() + 17.0, rect.center().y),
-            Vec2::splat(14.0),
-        ),
-        icon,
-        c.on_accent,
-    );
-    ui.painter().galley(
-        egui::pos2(rect.left() + 31.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        c.on_accent,
-    );
-    response
+    button(ui, text, Some(icon), Kind::Primary, &c)
 }
 
 pub fn secondary_button_icon(ui: &mut Ui, icon: &str, text: &str) -> Response {
     let c = colors(ui);
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_string(), theme::strong_font(13.0), c.text);
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(galley.size().x + 46.0, 32.0), Sense::click());
-    let fill = if response.hovered() {
-        c.panel_alt
-    } else {
-        c.card
-    };
-    let stroke = if response.hovered() {
-        Stroke::new(1.0_f32, c.border_strong)
-    } else {
-        Stroke::new(1.0_f32, c.border)
-    };
-    ui.painter().rect(rect, Rounding::same(9.0), fill, stroke);
-    crate::lucide::paint(
-        ui.painter(),
-        Rect::from_center_size(
-            egui::pos2(rect.left() + 17.0, rect.center().y),
-            Vec2::splat(13.0),
-        ),
-        icon,
-        c.muted,
-    );
-    ui.painter().galley(
-        egui::pos2(rect.left() + 30.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        c.text,
-    );
-    response
+    button(ui, text, Some(icon), Kind::Secondary, &c)
 }
 
 pub fn painted_icon_button(ui: &mut Ui, icon: Icon, tooltip: &str) -> Response {
+    let name = icon_name(icon);
+    let response = icon_button(ui, name, tooltip);
     let c = colors(ui);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(30.0, 30.0), Sense::click());
-    if response.hovered() {
-        ui.painter()
-            .rect_filled(rect, Rounding::same(8.0), c.panel_alt);
-    }
-    paint_icon(ui.painter(), rect.shrink(7.0), icon, c.text);
-    response.on_hover_text(tooltip)
+    let hover = theme::anim(ui.ctx(), response.id, response.hovered());
+    crate::lucide::paint(
+        ui.painter(),
+        Rect::from_center_size(response.rect.center(), Vec2::splat(theme::ICON_MD)),
+        name,
+        theme::mix(c.muted, c.text, hover),
+    );
+    response
 }
 
 pub fn painted_icon_button_enabled(
@@ -197,26 +274,41 @@ pub fn painted_icon_button_enabled(
     enabled: bool,
 ) -> Response {
     let c = colors(ui);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(30.0, 30.0), Sense::click());
-    if response.hovered() && enabled {
-        ui.painter()
-            .rect_filled(rect, Rounding::same(8.0), c.panel_alt);
+    let name = icon_name(icon);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(theme::CONTROL_H), Sense::click());
+    let hover = if enabled {
+        theme::anim(ui.ctx(), response.id, response.hovered())
+    } else {
+        0.0
+    };
+    if hover > 0.01 {
+        ui.painter().rect_filled(
+            rect,
+            theme::round(BUTTON_RADIUS - 1.0),
+            theme::alpha(c.panel_alt, (235.0 * hover) as u8),
+        );
     }
-    paint_icon(
+    crate::lucide::paint(
         ui.painter(),
-        rect.shrink(7.0),
-        icon,
-        if enabled { c.text } else { c.faint },
+        Rect::from_center_size(rect.center(), Vec2::splat(theme::ICON_MD)),
+        name,
+        if enabled {
+            theme::mix(c.muted, c.text, hover)
+        } else {
+            c.faint
+        },
     );
     if enabled {
-        response.on_hover_text(tooltip)
+        response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(tooltip)
     } else {
         response
     }
 }
 
-pub fn paint_icon(painter: &egui::Painter, rect: egui::Rect, icon: Icon, color: Color32) {
-    let name = match icon {
+fn icon_name(icon: Icon) -> &'static str {
+    match icon {
         Icon::Search => "search",
         Icon::Theme => "sun",
         Icon::Settings => "settings",
@@ -231,86 +323,121 @@ pub fn paint_icon(painter: &egui::Painter, rect: egui::Rect, icon: Icon, color: 
         Icon::Minimize => "minus",
         Icon::Maximize => "square",
         Icon::Restore => "copy",
-    };
-    crate::lucide::paint(painter, rect, name, color);
+    }
 }
+
+pub fn paint_icon(painter: &egui::Painter, rect: egui::Rect, icon: Icon, color: Color32) {
+    crate::lucide::paint(painter, rect, icon_name(icon), color);
+}
+
+// ---------------------------------------------------------------------------
+// Small elements
+// ---------------------------------------------------------------------------
 
 pub fn pill(ui: &mut Ui, text: &str, fill: Color32, text_color: Color32) -> Response {
     Frame::none()
         .fill(fill)
-        .rounding(Rounding::same(99.0))
+        .rounding(theme::round(999.0))
         .inner_margin(Margin::symmetric(9.0, 3.0))
         .show(ui, |ui| {
             ui.label(
                 RichText::new(text)
-                    .size(11.0)
+                    .size(10.5)
                     .family(theme::strong())
                     .color(text_color),
-            )
+            );
         })
         .response
 }
 
-pub fn chip_with_icon(ui: &mut Ui, icon: &str, text: &str, selected: bool, c: &Colors) -> Response {
-    let fill = if selected { c.accent } else { c.card };
-    let text_color = if selected { c.on_accent } else { c.muted };
-    let galley =
-        ui.painter()
-            .layout_no_wrap(text.to_string(), theme::strong_font(12.0), text_color);
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(galley.size().x + 36.0, 26.0), Sense::click());
-    let stroke = if selected {
-        Stroke::NONE
-    } else if response.hovered() {
-        Stroke::new(1.0_f32, c.border_strong)
-    } else {
-        Stroke::new(1.0_f32, c.border)
-    };
-    ui.painter().rect(rect, Rounding::same(13.0), fill, stroke);
-    crate::lucide::paint(
-        ui.painter(),
-        Rect::from_center_size(
-            egui::pos2(rect.left() + 14.0, rect.center().y),
-            Vec2::splat(13.0),
-        ),
-        icon,
-        text_color,
-    );
-    ui.painter().galley(
-        egui::pos2(rect.left() + 26.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        text_color,
-    );
-    response
+pub fn chip(ui: &mut Ui, text: &str, selected: bool, c: &Colors) -> Response {
+    chip_impl(ui, text, None, selected, c)
 }
 
-pub fn chip(ui: &mut Ui, text: &str, selected: bool, c: &Colors) -> Response {
-    let fill = if selected { c.accent } else { c.card };
-    let text_color = if selected { c.on_accent } else { c.muted };
-    let stroke = if selected {
-        Stroke::NONE
+pub fn chip_with_icon(ui: &mut Ui, icon: &str, text: &str, selected: bool, c: &Colors) -> Response {
+    chip_impl(ui, text, Some(icon), selected, c)
+}
+
+fn chip_impl(ui: &mut Ui, text: &str, icon: Option<&str>, selected: bool, c: &Colors) -> Response {
+    let galley = ui.painter().layout_no_wrap(
+        text.to_string(),
+        theme::strong_font(11.5),
+        if selected { c.on_accent } else { c.text },
+    );
+    let icon_space = if icon.is_some() {
+        theme::ICON_XS + 6.0
     } else {
-        Stroke::new(1.0_f32, c.border)
+        0.0
     };
-    ui.add(
-        egui::Button::new(
-            RichText::new(text)
-                .size(12.0)
-                .family(theme::strong())
-                .color(text_color),
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(galley.size().x + icon_space + 22.0, 28.0),
+        Sense::click(),
+    );
+    let hover = theme::anim(ui.ctx(), response.id, response.hovered());
+    let (fill, stroke, ink) = if selected {
+        (c.accent, Stroke::NONE, c.on_accent)
+    } else {
+        (
+            theme::mix(c.card, c.panel_alt, hover),
+            Stroke::new(
+                1.0_f32,
+                theme::mix(c.border, c.border_strong, hover.max(0.2)),
+            ),
+            theme::mix(c.text, c.accent, hover),
         )
-        .fill(fill)
-        .stroke(stroke)
-        .rounding(Rounding::same(99.0))
-        .min_size(Vec2::new(0.0, 26.0)),
-    )
+    };
+    ui.painter().rect(rect, theme::round(999.0), fill, stroke);
+    let mut left = rect.left() + 11.0;
+    if let Some(icon) = icon {
+        crate::lucide::paint(
+            ui.painter(),
+            Rect::from_center_size(
+                egui::pos2(left + theme::ICON_XS / 2.0, rect.center().y),
+                Vec2::splat(theme::ICON_XS),
+            ),
+            icon,
+            ink,
+        );
+        left += theme::ICON_XS + 6.0;
+    }
+    ui.painter().galley(
+        egui::pos2(left, rect.center().y - galley.size().y / 2.0),
+        galley,
+        ink,
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A small animated switch. The caller owns the value; `clicked()` reports a change.
+pub fn toggle(ui: &mut Ui, value: &mut bool, c: &Colors) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(38.0, 22.0), Sense::click());
+    let t = theme::anim(ui.ctx(), response.id, *value);
+    let fill = theme::mix(c.panel_alt, c.accent, t);
+    let stroke = Stroke::new(1.0_f32, theme::mix(c.border, c.accent, t));
+    ui.painter().rect(rect, theme::round(999.0), fill, stroke);
+    let knob_x = rect.left() + 11.0 + (rect.width() - 22.0) * t;
+    ui.painter()
+        .circle_filled(egui::pos2(knob_x, rect.center().y), 8.0, c.on_accent);
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand(1.5),
+            theme::round(999.0),
+            Stroke::new(2.0_f32, c.accent),
+        );
+    }
+    if response.clicked() {
+        *value = !*value;
+    }
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(if *value { "On" } else { "Off" })
 }
 
 pub fn avatar(ui: &mut Ui, initials: &str, size: f32, seed: &str, c: &Colors) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     let fill = theme::identity_color(seed, c);
     ui.painter()
-        .rect_filled(rect, Rounding::same(size * 0.3), fill);
+        .rect_filled(rect, theme::round(size * 0.28), fill);
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,
@@ -332,10 +459,10 @@ pub fn avatar_bordered(
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     let fill = theme::identity_color(seed, c);
     ui.painter()
-        .rect_filled(rect, Rounding::same(size * 0.3), fill);
+        .rect_filled(rect, theme::round(size * 0.28), fill);
     ui.painter().rect_stroke(
         rect,
-        Rounding::same(size * 0.3),
+        theme::round(size * 0.28),
         Stroke::new(2.0_f32, border),
     );
     ui.painter().text(
@@ -351,7 +478,7 @@ pub fn avatar_bordered(
 pub fn label(ui: &mut Ui, text: &str, c: &Colors) {
     ui.label(
         RichText::new(text)
-            .size(11.0)
+            .size(10.5)
             .family(theme::strong())
             .color(c.faint)
             .text_style(egui::TextStyle::Name("Label".into())),
@@ -368,20 +495,22 @@ pub fn section_title(ui: &mut Ui, text: &str, c: &Colors) {
 }
 
 pub fn page_title(ui: &mut Ui, title: &str, subtitle: &str, c: &Colors) {
+    let width = (ui.available_width() - 240.0).max(280.0);
     ui.vertical(|ui| {
+        ui.set_max_width(width);
         ui.label(
             RichText::new(title)
                 .text_style(egui::TextStyle::Name("PageTitle".into()))
                 .color(c.text),
         );
         if !subtitle.is_empty() {
-            ui.label(RichText::new(subtitle).size(12.5).color(c.muted));
+            ui.add(egui::Label::new(RichText::new(subtitle).size(12.5).color(c.muted)).wrap());
         }
     });
 }
 
 pub fn divider(ui: &mut Ui, c: &Colors) {
-    ui.add_space(6.0);
+    ui.add_space(theme::GAP_SM);
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 1.0), Sense::hover());
     ui.painter().hline(
@@ -389,15 +518,15 @@ pub fn divider(ui: &mut Ui, c: &Colors) {
         rect.center().y,
         Stroke::new(1.0_f32, c.border),
     );
-    ui.add_space(6.0);
+    ui.add_space(theme::GAP_SM);
 }
 
 pub fn stat_card(ui: &mut Ui, c: &Colors, label_text: &str, value: &str, hint: &str) -> Response {
     Frame::none()
         .fill(c.card)
         .stroke(Stroke::new(1.0_f32, c.border))
-        .rounding(Rounding::same(12.0))
-        .inner_margin(Margin::same(15.0))
+        .rounding(theme::round(theme::RADIUS_MD))
+        .inner_margin(Margin::same(theme::GAP_LG))
         .show(ui, |ui| {
             ui.set_width(ui.available_width().max(90.0));
             ui.label(
@@ -406,7 +535,7 @@ pub fn stat_card(ui: &mut Ui, c: &Colors, label_text: &str, value: &str, hint: &
                     .family(theme::strong())
                     .color(c.faint),
             );
-            ui.add_space(2.0);
+            ui.add_space(theme::GAP_XS);
             ui.label(
                 RichText::new(value)
                     .size(27.0)
@@ -429,20 +558,20 @@ pub fn empty_state(
     action: Option<&str>,
 ) -> bool {
     let mut clicked = false;
-    ui.add_space(28.0);
+    ui.add_space(theme::GAP_XL);
     ui.vertical_centered(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(56.0), Sense::hover());
         ui.painter()
             .circle_filled(rect.center(), 28.0, c.accent_soft);
-        crate::lucide::paint(ui.painter(), rect.shrink(16.0), glyph, c.accent);
-        ui.add_space(12.0);
+        crate::lucide::paint(ui.painter(), rect.shrink(14.0), glyph, c.accent);
+        ui.add_space(theme::GAP_MD);
         ui.label(
             RichText::new(title)
                 .size(21.0)
                 .family(theme::serif())
                 .color(c.text),
         );
-        ui.add_space(4.0);
+        ui.add_space(theme::GAP_XS);
         ui.label(
             RichText::new(body)
                 .size(13.0)
@@ -450,15 +579,14 @@ pub fn empty_state(
                 .text_style(egui::TextStyle::Body),
         );
         if let Some(action) = action {
-            ui.add_space(14.0);
+            ui.add_space(theme::GAP_MD);
             clicked = primary_button(ui, action).clicked();
         }
     });
-    ui.add_space(24.0);
+    ui.add_space(theme::GAP_XL);
     clicked
 }
 
-/// A full-width hoverable row with a child UI.
 pub fn interactive_row<R>(
     ui: &mut Ui,
     c: &Colors,
@@ -466,21 +594,30 @@ pub fn interactive_row<R>(
     id: impl std::hash::Hash,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> (Response, R) {
+    let _ = id;
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if response.hovered() || response.has_focus() {
+    let hover = theme::anim(ui.ctx(), response.id, response.hovered());
+    if hover > 0.01 || response.has_focus() {
         ui.painter().rect_filled(
             rect,
-            Rounding::same(10.0),
-            if response.is_pointer_button_down_on() {
-                c.accent_soft
-            } else {
-                c.panel_alt
-            },
+            theme::round(10.0),
+            theme::mix(
+                c.panel_alt,
+                c.accent_soft,
+                if response.is_pointer_button_down_on() {
+                    0.8
+                } else {
+                    hover
+                },
+            ),
         );
     }
-    let _ = id;
+    if response.has_focus() {
+        ui.painter()
+            .rect_stroke(rect, theme::round(10.0), Stroke::new(2.0_f32, c.accent));
+    }
     let inner = ui.allocate_new_ui(
         egui::UiBuilder::new().max_rect(rect.shrink2(Vec2::new(10.0, 0.0))),
         |ui| {
@@ -505,17 +642,17 @@ pub fn bar_row(
             [width * 0.32, 18.0],
             egui::Label::new(RichText::new(label).size(12.5).color(c.text)).truncate(),
         );
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width * 0.58, 9.0), Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width * 0.58, 8.0), Sense::hover());
         ui.painter()
-            .rect_filled(rect, Rounding::same(5.0), c.panel_alt);
+            .rect_filled(rect, theme::round(4.0), c.panel_alt);
         let fraction = if max > 0.0 {
             (value / max).clamp(0.0, 1.0)
         } else {
             0.0
         };
         let filled =
-            egui::Rect::from_min_size(rect.min, Vec2::new(rect.width() * fraction, rect.height()));
-        ui.painter().rect_filled(filled, Rounding::same(5.0), color);
+            Rect::from_min_size(rect.min, Vec2::new(rect.width() * fraction, rect.height()));
+        ui.painter().rect_filled(filled, theme::round(4.0), color);
         ui.label(
             RichText::new(format!("{}", value as i64))
                 .size(11.5)
@@ -572,7 +709,7 @@ pub fn mini_person(
     let response = ui
         .horizontal(|ui| {
             avatar(ui, initials, 28.0, seed, c);
-            ui.add_space(4.0);
+            ui.add_space(theme::GAP_XS);
             ui.vertical(|ui| {
                 ui.label(
                     RichText::new(name)
@@ -599,7 +736,7 @@ pub fn check_row(ui: &mut Ui, c: &Colors, selected: bool, text: &str) -> Respons
 pub fn shortcut_hint(ui: &mut Ui, c: &Colors, text: &str) {
     Frame::none()
         .fill(c.panel_alt)
-        .rounding(Rounding::same(5.0))
+        .rounding(theme::round(6.0))
         .inner_margin(Margin::symmetric(6.0, 2.0))
         .show(ui, |ui| {
             ui.label(
@@ -612,6 +749,9 @@ pub fn shortcut_hint(ui: &mut Ui, c: &Colors, text: &str) {
 }
 
 pub fn colors(ui: &Ui) -> Colors {
+    if let Some(c) = ui.data(|d| d.get_temp::<Colors>(egui::Id::new("kinora-colors"))) {
+        return c;
+    }
     let dark = ui.visuals().dark_mode;
     let palette = ui
         .data(|d| d.get_temp::<PaletteHolder>(egui::Id::new("kinora-palette")))
@@ -638,7 +778,6 @@ pub fn set_palette(ctx: &egui::Context, palette: kinora_core::Palette) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("kinora-palette"), PaletteHolder(palette)));
 }
 
-/// A label that wraps at the available width, without adding a frame.
 pub fn wrapped(ui: &mut Ui, text: &str, size: f32, color: Color32) {
     ui.add(
         egui::Label::new(RichText::new(text).size(size).color(color))
@@ -657,7 +796,7 @@ pub fn centered(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 
 pub fn small_input(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> Response {
     ui.add_sized(
-        [width, 30.0],
+        [width, theme::INPUT_H],
         egui::TextEdit::singleline(text)
             .hint_text(RichText::new(hint).size(12.5))
             .desired_width(width),
@@ -676,7 +815,7 @@ pub fn multiline(ui: &mut Ui, text: &mut String, hint: &str, rows: usize) -> Res
 pub fn kv_row(ui: &mut Ui, c: &Colors, key: &str, value: &str) {
     ui.horizontal_top(|ui| {
         ui.add_sized(
-            [86.0, 18.0],
+            [96.0, 18.0],
             egui::Label::new(RichText::new(key).size(11.5).color(c.faint)),
         );
         let width = (ui.available_width() - 2.0).max(48.0);
@@ -696,7 +835,6 @@ pub fn sex_dot(sex: kinora_core::Sex) -> &'static str {
     }
 }
 
-/// The Lucide icon used for a life event.
 pub fn event_mark(kind: kinora_core::EventKind) -> &'static str {
     crate::lucide::event_icon(kind)
 }

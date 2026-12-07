@@ -59,7 +59,7 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                                 1.0_f32,
                                 if is_selected { c.accent } else { c.border },
                             ))
-                            .rounding(egui::Rounding::same(13.0))
+                            .rounding(theme::round(13.0))
                             .inner_margin(egui::Margin::same(16.0))
                             .show(&mut cols[index], |ui| {
                                 ui.set_width(ui.available_width());
@@ -67,7 +67,7 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                                     crate::lucide::icon(
                                         ui,
                                         "quote",
-                                        18.0,
+                                        theme::ICON_MD,
                                         if is_selected { c.accent } else { c.faint },
                                     );
                                     ui.vertical(|ui| {

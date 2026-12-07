@@ -7,6 +7,7 @@ use kinora_core::{
 };
 
 use crate::app::KinoraApp;
+use crate::theme;
 
 #[derive(Clone, Debug, Default)]
 pub struct PersonForm {
@@ -350,6 +351,30 @@ pub fn show_modal(app: &mut KinoraApp, ctx: &eframe::egui::Context) {
     let Some(mut modal) = app.modal.take() else {
         return;
     };
+    let screen = ctx.screen_rect();
+    let mut dismiss = false;
+    eframe::egui::Area::new(eframe::egui::Id::new("kinora-modal-backdrop"))
+        .fixed_pos(screen.min)
+        .order(eframe::egui::Order::Middle)
+        .show(ctx, |ui| {
+            ui.allocate_space(screen.size());
+            dismiss = ui
+                .interact(
+                    screen,
+                    eframe::egui::Id::new("kinora-modal-backdrop-hit"),
+                    eframe::egui::Sense::click(),
+                )
+                .clicked();
+            ui.painter().rect_filled(
+                screen,
+                eframe::egui::Rounding::same(0.0),
+                eframe::egui::Color32::from_black_alpha(110),
+            );
+        });
+    if dismiss && !matches!(modal, Modal::Shortcuts | Modal::About) {
+        return;
+    }
+
     let keep = match &mut modal {
         Modal::Person(form) => modal_person(app, ctx, form),
         Modal::Relative(form) => modal_relative(app, ctx, form),
@@ -407,6 +432,7 @@ fn window(
 ) -> bool {
     let mut open = true;
     eframe::egui::Window::new(title)
+        .order(eframe::egui::Order::Foreground)
         .collapsible(false)
         .resizable(false)
         .default_width(width)
@@ -469,7 +495,9 @@ fn field(
     hint: &str,
 ) {
     label(ui, c, title);
-    ui.add(
+    ui.add_space(theme::GAP_XS);
+    ui.add_sized(
+        [ui.available_width(), theme::CONTROL_H],
         eframe::egui::TextEdit::singleline(value)
             .hint_text(eframe::egui::RichText::new(hint).size(11.0))
             .desired_width(ui.available_width()),
@@ -485,119 +513,134 @@ fn col(ui: &mut eframe::egui::Ui, width: f32, add: impl FnOnce(&mut eframe::egui
 }
 
 fn modal_person(app: &mut KinoraApp, ctx: &eframe::egui::Context, form: &mut PersonForm) -> bool {
-    use eframe::egui::{RichText, Vec2};
+    use eframe::egui::Vec2;
     let c = colors(app);
     let editing = form.id.is_some();
     let title = if editing { "Edit person" } else { "New person" };
     let mut save = false;
     let mut cancel = false;
     let mut delete = false;
-    let keep = window(ctx, title, 620.0, |ui| {
-        ui.set_width(580.0);
+    let keep = window(ctx, title, 680.0, |ui| {
+        ui.set_width(640.0);
         eframe::egui::ScrollArea::vertical()
-            .max_height(540.0)
+            .max_height((ctx.screen_rect().height() - 180.0).max(320.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                let full = ui.available_width();
+                let gap = theme::GAP_XS;
+                let third = (full - gap * 2.0) / 3.0;
+                let wide = (full - gap) * 0.62;
+                let narrow = full - gap - wide;
+
                 ui.horizontal(|ui| {
-                    col(ui, 205.0, |ui| {
+                    col(ui, third, |ui| {
                         field(ui, &c, "Given names", &mut form.given, "Erik")
                     });
-                    col(ui, 150.0, |ui| {
+                    col(ui, third, |ui| {
                         field(ui, &c, "Middle", &mut form.middle, "")
                     });
-                    col(ui, 200.0, |ui| {
+                    col(ui, third, |ui| {
                         field(ui, &c, "Surname", &mut form.surname, "Lindqvist")
                     });
                 });
-                ui.add_space(4.0);
+                ui.add_space(gap);
                 ui.horizontal(|ui| {
-                    col(ui, 120.0, |ui| {
+                    col(ui, third, |ui| {
                         field(ui, &c, "Prefix", &mut form.prefix, "Dr.")
                     });
-                    col(ui, 100.0, |ui| {
+                    col(ui, third, |ui| {
                         field(ui, &c, "Suffix", &mut form.suffix, "Jr.")
                     });
-                    col(ui, 200.0, |ui| {
+                    col(ui, third, |ui| {
                         field(ui, &c, "Nickname", &mut form.nickname, "")
                     });
-                    ui.vertical(|ui| {
-                        label(ui, &c, "Sex");
-                        ui.horizontal(|ui| {
-                            for sex in Sex::ALL {
-                                if crate::widgets::chip(ui, sex.label(), form.sex == sex, &c)
-                                    .clicked()
-                                {
-                                    form.sex = sex;
-                                }
-                            }
-                        });
-                    });
                 });
-                ui.add_space(6.0);
+                ui.add_space(gap);
+                label(ui, &c, "Sex");
+                ui.add_space(theme::GAP_XS);
                 ui.horizontal(|ui| {
-                    col(ui, 220.0, |ui| {
-                        field(ui, &c, "Birth date", &mut form.birth_date, "12 Jan 1905");
+                    for sex in Sex::ALL {
+                        if crate::widgets::chip(ui, sex.label(), form.sex == sex, &c).clicked() {
+                            form.sex = sex;
+                        }
+                    }
+                });
+                ui.add_space(gap);
+                ui.horizontal(|ui| {
+                    col(ui, narrow, |ui| {
+                        field(ui, &c, "Birth date", &mut form.birth_date, "12 Jan 1905")
                     });
-                    col(ui, 340.0, |ui| {
+                    col(ui, wide, |ui| {
                         field(
                             ui,
                             &c,
                             "Birth place",
                             &mut form.birth_place,
                             "Chicago, Illinois, USA",
-                        );
+                        )
                     });
                 });
+                ui.add_space(gap);
                 ui.horizontal(|ui| {
-                    col(ui, 220.0, |ui| {
-                        field(ui, &c, "Death date", &mut form.death_date, "3 May 1990");
+                    col(ui, narrow, |ui| {
+                        field(ui, &c, "Death date", &mut form.death_date, "3 May 1990")
                     });
-                    col(ui, 340.0, |ui| {
+                    col(ui, wide, |ui| {
                         field(
                             ui,
                             &c,
                             "Death place",
                             &mut form.death_place,
                             "Rockford, Illinois, USA",
-                        );
+                        )
                     });
                 });
-                ui.add_space(6.0);
+                ui.add_space(gap);
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         label(ui, &c, "Living");
+                        ui.add_space(theme::GAP_XS);
                         eframe::egui::ComboBox::from_id_salt("person-living")
                             .selected_text(match form.living {
                                 Some(true) => "Living",
                                 Some(false) => "Deceased",
                                 None => "Infer from dates",
                             })
-                            .width(160.0)
+                            .width(180.0)
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(&mut form.living, None, "Infer from dates");
                                 ui.selectable_value(&mut form.living, Some(true), "Living");
                                 ui.selectable_value(&mut form.living, Some(false), "Deceased");
                             });
                     });
+                    ui.add_space(gap);
                     ui.vertical(|ui| {
                         label(ui, &c, "Tags");
-                        ui.add(
+                        ui.add_space(theme::GAP_XS);
+                        let width = (ui.available_width() - 140.0).max(120.0);
+                        ui.add_sized(
+                            [width, theme::CONTROL_H],
                             eframe::egui::TextEdit::singleline(&mut form.tags)
                                 .hint_text("Immigrant, Chicago, Architect")
-                                .desired_width(260.0),
+                                .desired_width(width),
                         );
                     });
-                    ui.add_space(6.0);
+                    ui.add_space(gap);
                     ui.vertical(|ui| {
-                        ui.add_space(14.0);
-                        ui.checkbox(&mut form.private, RichText::new("Private").size(12.0));
+                        ui.add_space(18.0);
+                        crate::widgets::toggle(ui, &mut form.private, &c).clicked();
+                        ui.label(
+                            eframe::egui::RichText::new("Private")
+                                .size(11.5)
+                                .color(c.muted),
+                        );
                     });
                 });
                 ui.add_space(6.0);
                 label(ui, &c, "Notes");
                 ui.add(
                     eframe::egui::TextEdit::multiline(&mut form.notes)
-                        .desired_rows(4)
+                        .desired_rows(2)
                         .desired_width(ui.available_width()),
                 );
                 ui.add_space(4.0);
@@ -1281,7 +1324,7 @@ fn modal_export_gedcom(
                     if selected { 2.0_f32 } else { 1.0_f32 },
                     if selected { c.accent } else { c.border },
                 ))
-                .rounding(eframe::egui::Rounding::same(10.0))
+                .rounding(theme::round(10.0))
                 .inner_margin(eframe::egui::Margin::same(13.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());

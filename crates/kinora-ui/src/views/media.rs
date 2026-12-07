@@ -83,12 +83,12 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                                             if is_selected { 2.0_f32 } else { 1.0_f32 },
                                             if is_selected { c.gold } else { c.border },
                                         ))
-                                        .rounding(egui::Rounding::same(12.0))
+                                        .rounding(theme::round(12.0))
                                         .inner_margin(egui::Margin::same(14.0))
                                         .show(ui, |ui| {
                                             ui.set_width(ui.available_width());
                                             let (icon_rect, _) = ui.allocate_exact_size(
-                                                Vec2::splat(30.0),
+                                                Vec2::splat(24.0),
                                                 Sense::hover(),
                                             );
                                             crate::lucide::paint(
@@ -144,7 +144,7 @@ fn detail(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors, id: &str) {
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(64.0), Sense::hover());
             ui.painter().rect_filled(
                 rect,
-                egui::Rounding::same(12.0),
+                theme::round(12.0),
                 theme::identity_color(&media.id, c),
             );
             crate::lucide::paint(

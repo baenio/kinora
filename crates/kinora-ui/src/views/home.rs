@@ -1,6 +1,4 @@
-use eframe::egui::{
-    self, Align, Align2, Frame, Layout, Margin, RichText, Rounding, Sense, Stroke, Vec2,
-};
+use eframe::egui::{self, Align, Align2, Frame, Layout, Margin, RichText, Sense, Stroke, Vec2};
 use kinora_core::{EventKind, Project, TaskStatus};
 
 use crate::app::{KinoraApp, View};
@@ -46,7 +44,7 @@ fn onboarding_view(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
     let response = Frame::none()
         .fill(c.card)
         .stroke(Stroke::new(1.0_f32, c.border))
-        .rounding(Rounding::same(18.0))
+        .rounding(theme::round(18.0))
         .inner_margin(Margin::same(34.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -109,7 +107,7 @@ fn hero(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
         } else {
             Stroke::NONE
         })
-        .rounding(Rounding::same(18.0))
+        .rounding(theme::round(18.0))
         .inner_margin(Margin::same(22.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -239,7 +237,7 @@ fn hero_button(
         )
         .fill(fill)
         .stroke(stroke)
-        .rounding(Rounding::same(9.0))
+        .rounding(theme::round(9.0))
         .min_size(Vec2::new(0.0, 32.0)),
     )
 }
@@ -418,7 +416,7 @@ fn recent_people(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                         Frame::none()
                             .fill(c.card)
                             .stroke(Stroke::new(1.0_f32, c.border))
-                            .rounding(Rounding::same(12.0))
+                            .rounding(theme::round(12.0))
                             .inner_margin(Margin::same(13.0))
                             .show(ui, |ui| {
                                 ui.set_width(width - 26.0);
@@ -539,7 +537,7 @@ fn research_queue(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                         } else {
                             "circle"
                         },
-                        11.0,
+                        theme::ICON_XS,
                         if priority == 1 { c.danger } else { c.faint },
                     );
                     ui.vertical(|ui| {

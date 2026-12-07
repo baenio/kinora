@@ -106,8 +106,8 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
     let canvas = Vec2::new(available.x.max(320.0), available.y.max(360.0));
     let (rect, response) = ui.allocate_exact_size(canvas, Sense::click_and_drag());
     let painter = ui.painter().with_clip_rect(rect);
-    painter.rect_filled(rect, Rounding::same(14.0), c.card);
-    painter.rect_stroke(rect, Rounding::same(14.0), Stroke::new(1.0_f32, c.border));
+    painter.rect_filled(rect, theme::round(14.0), c.card);
+    painter.rect_stroke(rect, theme::round(14.0), Stroke::new(1.0_f32, c.border));
 
     let Some(root) = app.chart.root.clone() else {
         painter.text(
@@ -363,7 +363,7 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                         screen_rect.height() - 16.0 * app.chart.zoom,
                     ),
                 ),
-                Rounding::same(2.0),
+                theme::round(2.0),
                 sex_color,
             );
         }

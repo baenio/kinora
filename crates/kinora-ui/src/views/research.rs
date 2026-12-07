@@ -117,7 +117,7 @@ fn task_card(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors, task: &Research
     let response = egui::Frame::none()
         .fill(c.card)
         .stroke(Stroke::new(1.0_f32, c.border))
-        .rounding(egui::Rounding::same(11.0))
+        .rounding(theme::round(11.0))
         .inner_margin(egui::Margin::same(12.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -129,7 +129,7 @@ fn task_card(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors, task: &Research
                     } else {
                         "circle"
                     },
-                    10.0,
+                    theme::ICON_XS,
                     if task.priority == 1 {
                         c.danger
                     } else {
@@ -155,7 +155,7 @@ fn task_card(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors, task: &Research
                     if let Some((name, _)) = &person {
                         let response = ui
                             .horizontal(|ui| {
-                                crate::lucide::icon(ui, "user-round", 10.0, c.accent);
+                                crate::lucide::icon(ui, "user-round", theme::ICON_XS, c.accent);
                                 ui.label(RichText::new(name).size(10.0).color(c.accent));
                             })
                             .response

@@ -71,7 +71,7 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                             1.0_f32,
                             if active { c.accent } else { c.border },
                         ))
-                        .rounding(egui::Rounding::same(10.0))
+                        .rounding(theme::round(10.0))
                         .inner_margin(egui::Margin::same(11.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());

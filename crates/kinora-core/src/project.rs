@@ -45,6 +45,78 @@ pub enum Palette {
     Plum,
 }
 
+/// How much the interface rounds its corners.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CornerStyle {
+    /// Square corners.
+    Sharp,
+    /// A small, quiet radius.
+    Soft,
+    /// The default, friendly radius.
+    #[default]
+    Rounded,
+    /// A generous radius for a softer interface.
+    Extra,
+}
+
+impl CornerStyle {
+    pub const ALL: [CornerStyle; 4] = [
+        CornerStyle::Sharp,
+        CornerStyle::Soft,
+        CornerStyle::Rounded,
+        CornerStyle::Extra,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Sharp => "Sharp",
+            Self::Soft => "Soft",
+            Self::Rounded => "Rounded",
+            Self::Extra => "Extra round",
+        }
+    }
+
+    /// Multiplier applied to the design's corner radii.
+    pub fn scale(self) -> f32 {
+        match self {
+            Self::Sharp => 0.0,
+            Self::Soft => 0.55,
+            Self::Rounded => 1.0,
+            Self::Extra => 1.6,
+        }
+    }
+}
+
+/// When a tree is written back to disk or browser storage.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutosaveMode {
+    /// Shortly after every change, with a short debounce.
+    #[default]
+    OnChange,
+    /// At a fixed interval while there are unsaved changes.
+    Interval,
+    /// When the window loses focus, and when the app closes.
+    Focus,
+}
+
+impl AutosaveMode {
+    pub const ALL: [AutosaveMode; 3] = [
+        AutosaveMode::OnChange,
+        AutosaveMode::Interval,
+        AutosaveMode::Focus,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::OnChange => "On every change",
+            Self::Interval => "Every few seconds",
+            Self::Focus => "When the window loses focus",
+        }
+    }
+}
+
 impl Palette {
     pub const ALL: [Palette; 5] = [
         Palette::Forest,
@@ -108,6 +180,25 @@ pub struct ProjectSettings {
     pub font_scale: f32,
     /// BCP-47-ish code for the interface language, e.g. `en` or `de`.
     pub language: String,
+    /// Optional accent colour override as `#rrggbb`.
+    pub accent: Option<String>,
+    /// Corner treatment for the whole interface.
+    pub corners: CornerStyle,
+    /// UI and display typeface keys, resolved by the interface.
+    pub ui_font: String,
+    pub display_font: String,
+    /// Motion in the interface.
+    pub animations: bool,
+    pub animation_speed: f32,
+    /// Start with the navigation rail closed.
+    pub sidebar_open: bool,
+    /// Start with the context inspector open.
+    pub inspector_open: bool,
+    /// Put the window buttons on the left, macOS style.
+    pub window_controls_left: bool,
+    /// How and when autosave runs.
+    pub autosave: AutosaveMode,
+    pub autosave_seconds: u32,
 }
 
 impl Default for ProjectSettings {
@@ -122,6 +213,17 @@ impl Default for ProjectSettings {
             default_view: "home".to_string(),
             font_scale: 1.0,
             language: "en".to_string(),
+            accent: None,
+            corners: CornerStyle::Rounded,
+            ui_font: "source-sans".to_string(),
+            display_font: "source-serif".to_string(),
+            animations: true,
+            animation_speed: 1.0,
+            sidebar_open: true,
+            inspector_open: true,
+            window_controls_left: false,
+            autosave: AutosaveMode::OnChange,
+            autosave_seconds: 8,
         }
     }
 }

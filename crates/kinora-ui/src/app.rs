@@ -6,7 +6,7 @@ use web_time::Instant;
 
 use eframe::egui::{
     self, Align, Align2, Color32, Frame, Id, KeyboardShortcut, Layout, Margin, Modifiers, Order,
-    RichText, Rounding, Sense, Stroke, Vec2,
+    RichText, Sense, Stroke, Vec2,
 };
 use kinora_core::{
     relation::relation, ChartKind, Project, ReportKind as CoreReportKind, Sex, TaskStatus,
@@ -273,6 +273,8 @@ pub struct KinoraApp {
     pub welcome: bool,
     pub welcome_dialog: Option<WelcomeDialog>,
     pub reset_scroll: bool,
+    pub fade: f32,
+    last_view: Option<View>,
     style_key: String,
     window_title: String,
     pending_pick: bool,
@@ -281,7 +283,6 @@ pub struct KinoraApp {
 
 impl KinoraApp {
     pub fn new(cc: &eframe::CreationContext<'_>, initial: Option<String>) -> Self {
-        theme::install_fonts(&cc.egui_ctx);
         crate::lucide::install(&cc.egui_ctx);
         let brand = crate::brand::Brand::load(&cc.egui_ctx);
         let system_dark = matches!(cc.egui_ctx.system_theme(), Some(egui::Theme::Dark));
@@ -343,6 +344,7 @@ impl KinoraApp {
             .map(Language::from_code)
             .unwrap_or_else(|| Language::from_code(&project.settings.language));
 
+        let inspector_open = project.settings.inspector_open;
         let selected = project
             .meta
             .home_person
@@ -357,7 +359,7 @@ impl KinoraApp {
             platform,
             view: View::Home,
             selected,
-            inspector_open: true,
+            inspector_open,
             search: String::new(),
             people_search: String::new(),
             palette_open: false,
@@ -385,6 +387,8 @@ impl KinoraApp {
             welcome,
             welcome_dialog: None,
             reset_scroll: true,
+            fade: 1.0,
+            last_view: None,
             style_key: String::new(),
             window_title: String::new(),
             pending_pick: false,
@@ -715,6 +719,11 @@ impl KinoraApp {
         }
     }
 
+    pub fn toggle_sidebar(&mut self) {
+        self.project.settings.sidebar_open = !self.project.settings.sidebar_open;
+        self.dirty = true;
+    }
+
     pub fn toggle_theme(&mut self) {
         let dark = theme::effective_theme(self.project.settings.theme, self.system_dark)
             == theme::EffectiveTheme::Dark;
@@ -806,12 +815,18 @@ impl KinoraApp {
 
     fn apply_style(&mut self, ctx: &egui::Context) {
         let key = format!(
-            "{:?}|{:?}|{:?}|{:.3}|{}",
+            "{:?}|{:?}|{:?}|{:.3}|{}|{}|{:?}|{}|{}|{}|{:.2}",
             self.project.settings.theme,
             self.project.settings.palette,
             self.project.settings.density,
             self.project.settings.font_scale,
-            self.system_dark
+            self.system_dark,
+            self.project.settings.accent.as_deref().unwrap_or(""),
+            self.project.settings.corners,
+            self.project.settings.ui_font,
+            self.project.settings.display_font,
+            self.project.settings.animations,
+            self.project.settings.animation_speed
         );
         if key != self.style_key {
             theme::apply(ctx, &self.project.settings, self.system_dark);
@@ -899,7 +914,25 @@ impl KinoraApp {
     }
 
     fn autosave(&mut self, ctx: &egui::Context) {
-        if self.dirty && self.last_autosave.elapsed() > Duration::from_secs(2) {
+        use kinora_core::AutosaveMode;
+
+        if !self.dirty {
+            return;
+        }
+
+        let due = match self.project.settings.autosave {
+            AutosaveMode::OnChange => self.last_autosave.elapsed() > Duration::from_millis(350),
+            AutosaveMode::Interval => {
+                let seconds = self.project.settings.autosave_seconds.clamp(3, 300) as u64;
+                self.last_autosave.elapsed() > Duration::from_secs(seconds)
+            }
+            AutosaveMode::Focus => ctx
+                .input(|i| i.viewport().focused)
+                .map(|focused| !focused)
+                .unwrap_or(false),
+        };
+
+        if due {
             if let Ok(json) = self.project.to_json() {
                 self.platform.save_autosave(&json);
                 if let Some(id) = self.active_project.clone() {
@@ -909,26 +942,28 @@ impl KinoraApp {
                     self.library.save(self.platform.as_mut());
                 }
             }
+            self.dirty = false;
             self.last_autosave = Instant::now();
-            ctx.request_repaint_after(Duration::from_secs(3));
         }
+        ctx.request_repaint_after(Duration::from_millis(400));
     }
 
     fn draw_top(&mut self, ctx: &egui::Context, c: &Colors) {
         egui::TopBottomPanel::top("kinora-top")
-            .exact_height(56.0)
+            .exact_height(theme::HEADER_H)
             .frame(
                 Frame::none()
                     .fill(c.panel)
-                    .inner_margin(Margin::symmetric(14.0, 0.0)),
+                    .inner_margin(Margin::symmetric(12.0, 0.0)),
             )
             .show(ctx, |ui| {
                 ui.set_width(ui.max_rect().width());
+                let bar = ui.max_rect();
+
                 if cfg!(not(target_arch = "wasm32")) {
-                    let bar = ui.max_rect();
                     let drag_rect = egui::Rect::from_min_max(
                         bar.min,
-                        egui::pos2((bar.right() - 250.0).max(bar.left() + 160.0), bar.bottom()),
+                        egui::pos2((bar.right() - 180.0).max(bar.left() + 160.0), bar.bottom()),
                     );
                     let drag = ui.interact(
                         drag_rect,
@@ -943,172 +978,172 @@ impl KinoraApp {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
                     }
                 }
-                ui.horizontal_centered(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
-                    self.brand.paint_icon(ui.painter(), rect);
-                    ui.add_space(2.0);
-                    let logo = ui.add(
-                        egui::Button::new(
-                            RichText::new("Kinora")
-                                .family(theme::serif())
-                                .size(20.0)
-                                .color(c.text),
-                        )
-                        .frame(false),
-                    );
-                    if logo.clicked() {
-                        self.view = View::Home;
-                    }
-                    ui.add_space(6.0);
-                    ui.menu_button(RichText::new(self.t("header.file")).size(13.0), |ui| {
-                        self.file_menu(ui);
-                    });
-                    ui.menu_button(RichText::new(self.t("header.view")).size(13.0), |ui| {
-                        let lang = self.lang();
-                        for view in View::NAV {
-                            if ui.button(view.label_in(lang)).clicked() {
-                                self.view = view;
-                                ui.close_menu();
-                            }
-                        }
-                        ui.separator();
-                        if ui.button(View::Settings.label_in(lang)).clicked() {
-                            self.view = View::Settings;
-                            ui.close_menu();
-                        }
-                    });
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new(&self.project.meta.title)
-                            .size(12.5)
-                            .color(c.muted),
-                    );
-                    if self.dirty {
-                        let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-                        ui.painter().circle_filled(dot.center(), 3.0, c.gold);
-                    }
 
-                    let compact = ctx.screen_rect().width() < 1240.0;
-                    let native = cfg!(not(target_arch = "wasm32"));
-                    let right_width =
-                        if compact { 340.0 } else { 620.0 } + if native { 126.0 } else { 0.0 };
-                    let bar = ui.max_rect();
-                    let right_rect = egui::Rect::from_min_max(
-                        egui::pos2(bar.right() - right_width, bar.top()),
-                        egui::pos2(bar.right(), bar.bottom()),
-                    );
-                    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(right_rect), |ui| {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let native = cfg!(not(target_arch = "wasm32"));
+                let controls_left = native && self.project.settings.window_controls_left;
+                let left_width = (bar.width() * 0.36).clamp(280.0, 440.0);
+                let right_width = if native { 228.0 } else { 150.0 };
+                let centre_width = (bar.width() * 0.30)
+                    .clamp(230.0, 420.0)
+                    .min((bar.width() - left_width - right_width - 40.0).max(200.0));
+
+                let left_rect = egui::Rect::from_min_max(
+                    bar.min,
+                    egui::pos2(bar.left() + left_width, bar.bottom()),
+                );
+                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(left_rect), |ui| {
+                    ui.horizontal_centered(|ui| {
+                        if controls_left {
                             window_controls(ui, ctx, c);
-                            if widgets::primary_button_icon(
-                                ui,
-                                "plus",
-                                if compact {
-                                    self.t("common.add")
-                                } else {
-                                    self.t("common.person")
-                                },
+                        }
+                        let label = if self.project.settings.sidebar_open {
+                            "Collapse sidebar"
+                        } else {
+                            "Expand sidebar"
+                        };
+                        if widgets::icon_button(ui, "panel-left", label).clicked() {
+                            self.toggle_sidebar();
+                        }
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
+                        self.brand.paint_icon(ui.painter(), rect);
+                        let logo = ui.add(
+                            egui::Button::new(
+                                RichText::new("Kinora")
+                                    .family(theme::serif())
+                                    .size(19.0)
+                                    .color(c.text),
                             )
-                            .clicked()
-                            {
-                                self.modal = Some(Modal::Person(PersonForm::new()));
-                            }
-                            if widgets::painted_icon_button(ui, Icon::Person, "Toggle inspector")
-                                .clicked()
-                            {
-                                self.inspector_open = !self.inspector_open;
-                            }
-                            if widgets::painted_icon_button(ui, Icon::Settings, "Settings")
-                                .clicked()
-                            {
-                                self.view = View::Settings;
-                            }
-                            let theme_icon = if c.dark { "sun" } else { "moon" };
-                            if widgets::icon_button(ui, theme_icon, "Toggle theme").clicked() {
-                                self.toggle_theme();
-                            }
-                            if widgets::painted_icon_button_enabled(
-                                ui,
-                                Icon::Redo,
-                                "Redo (Ctrl Y)",
-                                self.history.can_redo(),
-                            )
-                            .clicked()
-                                && self.history.redo(&mut self.project)
-                            {
-                                self.dirty = true;
-                            }
-                            if widgets::painted_icon_button_enabled(
-                                ui,
-                                Icon::Undo,
-                                "Undo (Ctrl Z)",
-                                self.history.can_undo(),
-                            )
-                            .clicked()
-                                && self.history.undo(&mut self.project)
-                            {
-                                self.dirty = true;
-                            }
-                            if compact {
-                                if widgets::painted_icon_button(ui, Icon::Search, "Search (Ctrl K)")
-                                    .clicked()
-                                {
-                                    self.palette_open = true;
-                                    self.palette_query.clear();
-                                    self.palette_focus = true;
-                                }
-                            } else {
-                                self.search_button(ui, c);
-                                if self.dirty {
-                                    ui.label(
-                                        RichText::new(self.t("header.unsaved"))
-                                            .size(10.5)
-                                            .color(c.gold)
-                                            .family(theme::strong()),
-                                    );
-                                } else {
-                                    ui.label(
-                                        RichText::new(self.t("header.saved"))
-                                            .size(10.5)
-                                            .color(c.faint)
-                                            .family(theme::strong()),
-                                    );
-                                }
-                            }
+                            .frame(false),
+                        );
+                        if logo.clicked() {
+                            self.view = View::Home;
+                        }
+                        ui.menu_button(RichText::new(self.t("header.file")).size(13.0), |ui| {
+                            self.file_menu(ui);
                         });
+                        ui.add_space(2.0);
+                        let title_width = (ui.available_width() - 12.0).max(80.0);
+                        ui.add_sized(
+                            [title_width, 18.0],
+                            egui::Label::new(
+                                RichText::new(&self.project.meta.title)
+                                    .size(12.5)
+                                    .color(c.muted),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(&self.project.meta.title);
+                    });
+                });
+
+                let centre_rect = egui::Rect::from_center_size(
+                    egui::pos2(bar.center().x, bar.center().y),
+                    Vec2::new(centre_width, 34.0),
+                );
+                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(centre_rect), |ui| {
+                    self.search_field(ui, c);
+                });
+
+                let right_rect = egui::Rect::from_min_max(
+                    egui::pos2(bar.right() - right_width, bar.top()),
+                    bar.max,
+                );
+                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(right_rect), |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if native && !controls_left {
+                            window_controls(ui, ctx, c);
+                        }
+                        if widgets::icon_button(ui, "panel-right", "Toggle inspector").clicked() {
+                            self.inspector_open = !self.inspector_open;
+                            self.project.settings.inspector_open = self.inspector_open;
+                            self.dirty = true;
+                        }
+                        if widgets::painted_icon_button_enabled(
+                            ui,
+                            Icon::Redo,
+                            "Redo (Ctrl Y)",
+                            self.history.can_redo(),
+                        )
+                        .clicked()
+                            && self.history.redo(&mut self.project)
+                        {
+                            self.dirty = true;
+                        }
+                        if widgets::painted_icon_button_enabled(
+                            ui,
+                            Icon::Undo,
+                            "Undo (Ctrl Z)",
+                            self.history.can_undo(),
+                        )
+                        .clicked()
+                            && self.history.undo(&mut self.project)
+                        {
+                            self.dirty = true;
+                        }
                     });
                 });
             });
     }
 
-    fn search_button(&mut self, ui: &mut egui::Ui, c: &Colors) {
-        let frame = Frame::none()
-            .fill(c.card)
-            .stroke(Stroke::new(1.0_f32, c.border))
-            .rounding(Rounding::same(9.0))
-            .inner_margin(Margin::symmetric(10.0, 5.0));
-        let inner = frame.show(ui, |ui| {
-            ui.set_width(250.0);
-            ui.horizontal(|ui| {
-                let (icon_rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                widgets::paint_icon(ui.painter(), icon_rect, Icon::Search, c.faint);
-                ui.label(
-                    RichText::new("Search people, places, sources…")
-                        .size(11.5)
-                        .color(c.faint),
-                );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    widgets::shortcut_hint(ui, c, "Ctrl K");
-                });
-            });
-        });
-        let response = ui.interact(inner.response.rect, Id::new("top-search"), Sense::click());
+    fn search_field(&mut self, ui: &mut egui::Ui, c: &Colors) {
+        let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click());
+        let hover = theme::anim(ui.ctx(), response.id, response.hovered());
+        ui.painter().rect(
+            rect,
+            theme::round(999.0),
+            theme::mix(c.card, c.panel_alt, hover),
+            Stroke::new(
+                1.0_f32,
+                theme::mix(c.border, c.border_strong, hover.max(0.25)),
+            ),
+        );
+        crate::lucide::paint(
+            ui.painter(),
+            egui::Rect::from_center_size(
+                egui::pos2(rect.left() + 16.0, rect.center().y),
+                Vec2::splat(theme::ICON_MD),
+            ),
+            "search",
+            c.faint,
+        );
+        let hint = ui.painter().layout_no_wrap(
+            "Search people, places and commands".to_string(),
+            theme::font(12.5),
+            c.faint,
+        );
+        ui.painter().galley(
+            egui::pos2(rect.left() + 32.0, rect.center().y - hint.size().y / 2.0),
+            hint,
+            c.faint,
+        );
+        let shortcut =
+            ui.painter()
+                .layout_no_wrap("Ctrl K".to_string(), theme::strong_font(10.5), c.muted);
+        let chip = egui::Rect::from_center_size(
+            egui::pos2(
+                rect.right() - shortcut.size().x / 2.0 - 14.0,
+                rect.center().y,
+            ),
+            shortcut.size() + Vec2::new(14.0, 6.0),
+        );
+        ui.painter()
+            .rect_filled(chip, theme::round(999.0), c.panel_alt);
+        ui.painter().galley(
+            egui::pos2(
+                chip.center().x - shortcut.size().x / 2.0,
+                chip.center().y - shortcut.size().y / 2.0,
+            ),
+            shortcut,
+            c.muted,
+        );
         if response.clicked() {
             self.palette_open = true;
             self.palette_query.clear();
             self.palette_focus = true;
         }
-        response.on_hover_text("Search and commands (Ctrl K)");
+        response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text("Search and commands (Ctrl K)");
     }
 
     fn file_menu(&mut self, ui: &mut egui::Ui) {
@@ -1178,126 +1213,79 @@ impl KinoraApp {
     }
 
     fn draw_sidebar(&mut self, ctx: &egui::Context, c: &Colors) {
+        let target = if self.project.settings.sidebar_open {
+            224.0
+        } else {
+            0.0
+        };
+        let width = if theme::animations() {
+            ctx.animate_value_with_time(
+                Id::new("kinora-sidebar-width"),
+                target,
+                0.16 * theme::animation_speed(),
+            )
+        } else {
+            target
+        };
+        if width < 1.0 {
+            return;
+        }
         egui::SidePanel::left("kinora-nav")
-            .exact_width(218.0)
+            .exact_width(width)
             .resizable(false)
             .frame(
                 Frame::none()
                     .fill(c.panel)
-                    .inner_margin(Margin::symmetric(12.0, 14.0)),
+                    .inner_margin(Margin::symmetric(12.0, 12.0)),
             )
             .show(ctx, |ui| {
+                ui.set_clip_rect(ui.max_rect());
+                if width < 40.0 {
+                    return;
+                }
+                if widgets::primary_button_full(ui, "user-plus", self.t("sidebar.new_person"))
+                    .clicked()
+                {
+                    self.modal = Some(Modal::Person(PersonForm::new()));
+                }
+                ui.add_space(theme::GAP_MD);
                 let lang = self.lang();
-                ui.label(
-                    RichText::new(self.project.meta.title.clone())
-                        .size(10.0)
-                        .family(theme::strong())
-                        .color(c.faint),
-                );
-                ui.add_space(6.0);
                 for view in View::NAV {
                     let active =
                         self.view == view || (view == View::People && self.view == View::Person);
                     if nav_item(ui, c, view, view.label_in(lang), active).clicked() {
                         self.view = view;
                     }
-                    ui.add_space(1.0);
-                }
-                ui.add_space(4.0);
-                if nav_item(
-                    ui,
-                    c,
-                    View::Settings,
-                    View::Settings.label_in(lang),
-                    self.view == View::Settings,
-                )
-                .clicked()
-                {
-                    self.view = View::Settings;
-                }
-
-                ui.add_space(14.0);
-                widgets::divider(ui, c);
-                ui.label(
-                    RichText::new(self.t("home.home_person").to_uppercase())
-                        .size(9.5)
-                        .family(theme::strong())
-                        .color(c.faint),
-                );
-                ui.add_space(6.0);
-                let home = self.project.home_person().map(|p| {
-                    (
-                        p.id.clone(),
-                        p.display_name(),
-                        p.initials(),
-                        p.lifespan(),
-                        p.sex,
-                    )
-                });
-                if let Some((id, name, initials, lifespan, _sex)) = home {
-                    let response = Frame::none()
-                        .fill(c.card)
-                        .stroke(Stroke::new(1.0_f32, c.border))
-                        .rounding(Rounding::same(11.0))
-                        .inner_margin(Margin::same(10.0))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                widgets::avatar(ui, &initials, 34.0, &id, c);
-                                ui.vertical(|ui| {
-                                    ui.add_sized(
-                                        [130.0, 16.0],
-                                        egui::Label::new(
-                                            RichText::new(name)
-                                                .size(12.5)
-                                                .family(theme::strong())
-                                                .color(c.text),
-                                        )
-                                        .truncate(),
-                                    );
-                                    ui.label(
-                                        RichText::new(if lifespan.is_empty() {
-                                            "Home person".to_string()
-                                        } else {
-                                            lifespan
-                                        })
-                                        .size(10.5)
-                                        .color(c.muted),
-                                    );
-                                });
-                            });
-                        })
-                        .response;
-                    let response = ui.interact(response.rect, Id::new("home-card"), Sense::click());
-                    if response.clicked() {
-                        self.open_person(id, true);
-                    }
-                } else {
-                    if widgets::ghost_button(ui, "Choose a home person").clicked() {
-                        self.view = View::People;
-                    }
+                    ui.add_space(2.0);
                 }
 
                 ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
-                    if self.platform.is_web() {
-                        ui.label(
-                            RichText::new(self.t("status.web"))
-                                .size(10.0)
-                                .color(c.muted),
-                        );
-                    } else {
-                        ui.label(
-                            RichText::new(self.t("status.local"))
-                                .size(10.0)
-                                .color(c.success),
-                        );
+                    if nav_item(
+                        ui,
+                        c,
+                        View::Settings,
+                        View::Settings.label_in(lang),
+                        self.view == View::Settings,
+                    )
+                    .clicked()
+                    {
+                        self.view = View::Settings;
                     }
+                    ui.add_space(4.0);
+                    widgets::divider(ui, c);
                 });
             });
     }
 
     fn draw_inspector(&mut self, ctx: &egui::Context, c: &Colors) {
         let wide = ctx.screen_rect().width() > 1120.0;
-        if !wide || !self.inspector_open || self.view == View::Person {
+        if !wide
+            || !self.inspector_open
+            || matches!(
+                self.view,
+                View::Person | View::Settings | View::Reports | View::Statistics
+            )
+        {
             return;
         }
         egui::SidePanel::right("kinora-inspector")
@@ -1522,7 +1510,7 @@ impl KinoraApp {
                             .unwrap_or("");
                         ui.horizontal_top(|ui| {
                             let (icon_rect, _) =
-                                ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
+                                ui.allocate_exact_size(Vec2::splat(theme::ICON_MD), Sense::hover());
                             crate::lucide::paint(
                                 ui.painter(),
                                 icon_rect,
@@ -1666,13 +1654,16 @@ impl KinoraApp {
     }
 
     fn draw_center(&mut self, ctx: &egui::Context, c: &Colors) {
+        let fade = self.fade;
         egui::CentralPanel::default()
-            .frame(
-                Frame::none()
-                    .fill(c.bg)
-                    .inner_margin(Margin::symmetric(22.0, 16.0)),
-            )
+            .frame(Frame::none().fill(c.bg).inner_margin(Margin {
+                left: 22.0,
+                right: 26.0,
+                top: 16.0,
+                bottom: 16.0,
+            }))
             .show(ctx, |ui| {
+                ui.set_opacity(fade);
                 ui.set_clip_rect(ui.max_rect());
                 match self.view {
                     View::Home => views::home::show(self, ui, c),
@@ -1746,6 +1737,12 @@ impl KinoraApp {
                 hint: "A question to answer".into(),
                 glyph: "notebook-pen",
                 action: Action::AddTask,
+            },
+            Command {
+                label: "Settings".into(),
+                hint: "Appearance, type, saving and language".into(),
+                glyph: "settings",
+                action: Action::Settings,
             },
             Command {
                 label: "Toggle theme".into(),
@@ -1853,7 +1850,7 @@ impl KinoraApp {
                 Frame::none()
                     .fill(c.card)
                     .stroke(Stroke::new(1.0_f32, c.border_strong))
-                    .rounding(Rounding::same(16.0))
+                    .rounding(theme::round(16.0))
                     .shadow(egui::epaint::Shadow {
                         offset: Vec2::new(0.0, 18.0),
                         blur: 40.0,
@@ -1894,14 +1891,14 @@ impl KinoraApp {
                                 .allocate_exact_size(Vec2::new(width - 20.0, 40.0), Sense::click());
                             if selected {
                                 ui.painter()
-                                    .rect_filled(rect, Rounding::same(9.0), c.accent_soft);
+                                    .rect_filled(rect, theme::round(9.0), c.accent_soft);
                             } else if response.hovered() {
                                 ui.painter()
-                                    .rect_filled(rect, Rounding::same(9.0), c.panel_alt);
+                                    .rect_filled(rect, theme::round(9.0), c.panel_alt);
                             }
                             let icon_rect = egui::Rect::from_center_size(
                                 egui::pos2(rect.left() + 20.0, rect.center().y),
-                                Vec2::splat(15.0),
+                                Vec2::splat(theme::ICON_MD),
                             );
                             crate::lucide::paint(
                                 ui.painter(),
@@ -1973,7 +1970,8 @@ impl KinoraApp {
         let Some((message, when)) = &self.toast else {
             return;
         };
-        if when.elapsed() > Duration::from_secs(3) {
+        let age = when.elapsed().as_secs_f32();
+        if age > 3.0 {
             self.toast = None;
             return;
         }
@@ -1985,14 +1983,30 @@ impl KinoraApp {
                 theme::EffectiveTheme::Light
             },
         );
+        let enter = if theme::animations() {
+            (age / 0.14).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let leave = if theme::animations() {
+            1.0 - ((age - 2.7) / 0.3).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let alpha = (enter * leave * 255.0) as u8;
+        let offset = (1.0 - enter) * 10.0;
         let screen = ctx.screen_rect();
         egui::Area::new(Id::new("kinora-toast"))
-            .order(Order::Foreground)
-            .fixed_pos(egui::pos2(screen.width() - 330.0, screen.height() - 72.0))
+            .order(Order::Tooltip)
+            .fixed_pos(egui::pos2(
+                screen.right() - 330.0,
+                screen.bottom() - 72.0 + offset,
+            ))
             .show(ctx, |ui| {
+                ui.set_opacity(alpha as f32 / 255.0);
                 Frame::none()
                     .fill(c.text)
-                    .rounding(Rounding::same(10.0))
+                    .rounding(theme::round(10.0))
                     .inner_margin(Margin::symmetric(14.0, 9.0))
                     .shadow(egui::epaint::Shadow {
                         offset: Vec2::new(0.0, 6.0),
@@ -2009,7 +2023,7 @@ impl KinoraApp {
                         );
                     });
             });
-        ctx.request_repaint_after(Duration::from_millis(250));
+        ctx.request_repaint_after(Duration::from_millis(60));
     }
 }
 
@@ -2028,6 +2042,27 @@ impl eframe::App for KinoraApp {
             theme::effective_theme(self.project.settings.theme, self.system_dark),
         );
         widgets::set_palette(ctx, self.project.settings.palette);
+
+        if !self.welcome {
+            if self.last_view != Some(self.view) {
+                self.last_view = Some(self.view);
+                self.fade = 0.0;
+            }
+            if self.fade < 1.0 {
+                let speed = if theme::animations() {
+                    0.14 * theme::animation_speed()
+                } else {
+                    0.0
+                };
+                let dt = ctx.input(|i| i.stable_dt).min(0.05);
+                self.fade = if speed <= 0.0 {
+                    1.0
+                } else {
+                    (self.fade + dt / speed).min(1.0)
+                };
+                ctx.request_repaint();
+            }
+        }
 
         if self.welcome {
             views::welcome::show(self, ctx, &c);
@@ -2057,6 +2092,12 @@ impl eframe::App for KinoraApp {
     fn save(&mut self, _storage: &mut dyn eframe::Storage) {
         if let Ok(json) = self.project.to_json() {
             self.platform.save_autosave(&json);
+            if let Some(id) = self.active_project.clone() {
+                Library::write(self.platform.as_mut(), &id, &json);
+                self.library
+                    .touch(&id, &self.project.meta.title, self.project.people.len());
+                self.library.save(self.platform.as_mut());
+            }
         }
     }
 }
@@ -2083,18 +2124,18 @@ fn nav_item_custom(
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     if active {
         ui.painter()
-            .rect_filled(rect, Rounding::same(9.0), c.accent_soft);
+            .rect_filled(rect, theme::round(9.0), c.accent_soft);
         ui.painter().rect_filled(
             egui::Rect::from_min_size(
                 egui::pos2(rect.left() + 1.0, rect.center().y - 9.0),
                 Vec2::new(3.0, 18.0),
             ),
-            Rounding::same(2.0),
+            theme::round(2.0),
             c.accent,
         );
     } else if response.hovered() {
         ui.painter()
-            .rect_filled(rect, Rounding::same(9.0), c.panel_alt);
+            .rect_filled(rect, theme::round(9.0), c.panel_alt);
     }
     let icon_rect = egui::Rect::from_center_size(
         egui::pos2(rect.left() + 22.0, rect.center().y),
@@ -2178,7 +2219,7 @@ fn window_control(
     let (rect, response) = ui.allocate_exact_size(Vec2::new(40.0, 34.0), Sense::click());
     let hover = if danger { c.danger } else { c.panel_alt };
     if response.hovered() {
-        ui.painter().rect_filled(rect, Rounding::same(0.0), hover);
+        ui.painter().rect_filled(rect, theme::round(0.0), hover);
     }
     crate::lucide::paint(
         ui.painter(),
@@ -2285,7 +2326,7 @@ fn related_row(ui: &mut egui::Ui, c: &Colors, person: &kinora_core::Person) -> e
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
     if response.hovered() {
         ui.painter()
-            .rect_filled(rect, Rounding::same(8.0), c.panel_alt);
+            .rect_filled(rect, theme::round(8.0), c.panel_alt);
     }
     let avatar_rect = egui::Rect::from_center_size(
         egui::pos2(rect.left() + 16.0, rect.center().y),
@@ -2293,7 +2334,7 @@ fn related_row(ui: &mut egui::Ui, c: &Colors, person: &kinora_core::Person) -> e
     );
     ui.painter().rect_filled(
         avatar_rect,
-        Rounding::same(8.0),
+        theme::round(8.0),
         theme::identity_color(&person.id, c),
     );
     ui.painter().text(
@@ -2404,7 +2445,7 @@ fn paint_window_frame(ctx: &egui::Context, c: &Colors) {
     let painter = ctx.layer_painter(layer);
     painter.rect_stroke(
         screen.shrink(0.5),
-        Rounding::same(0.0),
+        theme::round(0.0),
         Stroke::new(1.0_f32, edge),
     );
 }

@@ -32,12 +32,12 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
     egui::Frame::none()
         .fill(c.card)
         .stroke(Stroke::new(1.0_f32, c.border))
-        .rounding(egui::Rounding::same(12.0))
+        .rounding(theme::round(12.0))
         .inner_margin(egui::Margin::same(10.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                crate::lucide::icon(ui, "search", 15.0, c.faint);
+                crate::lucide::icon(ui, "search", theme::ICON_MD, c.faint);
                 let response = ui.add_sized(
                     [280.0, 28.0],
                     egui::TextEdit::singleline(&mut app.people_search)
@@ -167,7 +167,7 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
             egui::Frame::none()
                 .fill(c.card)
                 .stroke(Stroke::new(1.0_f32, c.border))
-                .rounding(egui::Rounding::same(12.0))
+                .rounding(theme::round(12.0))
                 .inner_margin(egui::Margin::same(6.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -235,7 +235,10 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                                                 );
                                                 if is_home {
                                                     crate::lucide::icon(
-                                                        ui, "house", 11.0, c.accent,
+                                                        ui,
+                                                        "house",
+                                                        theme::ICON_XS,
+                                                        c.accent,
                                                     );
                                                 }
                                             });

@@ -81,7 +81,7 @@ fn header(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors, person: &Person) {
     egui::Frame::none()
         .fill(c.card)
         .stroke(Stroke::new(1.0_f32, c.border))
-        .rounding(egui::Rounding::same(16.0))
+        .rounding(theme::round(16.0))
         .inner_margin(egui::Margin::same(20.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -392,7 +392,7 @@ fn sources(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors, person: &Person) 
             if let Some(source) = app.project.sources.get(&source_id) {
                 let response = ui
                     .horizontal(|ui| {
-                        crate::lucide::icon(ui, "quote", 13.0, c.accent);
+                        crate::lucide::icon(ui, "quote", theme::ICON_SM, c.accent);
                         ui.vertical(|ui| {
                             ui.label(
                                 RichText::new(&source.title)
@@ -465,12 +465,12 @@ fn media(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors, person: &Person) {
                             |ui| {
                                 egui::Frame::none()
                                     .fill(theme::identity_color(media_id, c))
-                                    .rounding(egui::Rounding::same(10.0))
+                                    .rounding(theme::round(10.0))
                                     .inner_margin(egui::Margin::same(8.0))
                                     .show(ui, |ui| {
                                         ui.set_width(110.0);
                                         let (icon_rect, _) = ui
-                                            .allocate_exact_size(Vec2::splat(22.0), Sense::hover());
+                                            .allocate_exact_size(Vec2::splat(18.0), Sense::hover());
                                         crate::lucide::paint(
                                             ui.painter(),
                                             icon_rect,
@@ -792,7 +792,7 @@ fn research(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors, person: &Person)
                         } else {
                             "circle"
                         },
-                        10.0,
+                        theme::ICON_XS,
                         if task.priority == 1 {
                             c.danger
                         } else {

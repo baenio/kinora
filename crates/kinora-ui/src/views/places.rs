@@ -62,7 +62,7 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                                     1.0_f32,
                                     if is_selected { c.accent } else { c.border },
                                 ))
-                                .rounding(egui::Rounding::same(11.0))
+                                .rounding(theme::round(11.0))
                                 .inner_margin(egui::Margin::same(12.0))
                                 .show(ui, |ui| {
                                     ui.set_width(ui.available_width());
@@ -70,7 +70,7 @@ pub fn show(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors) {
                                         crate::lucide::icon(
                                             ui,
                                             "map-pin",
-                                            15.0,
+                                            theme::ICON_MD,
                                             if is_selected { c.accent } else { c.faint },
                                         );
                                         ui.vertical(|ui| {
@@ -155,12 +155,8 @@ fn map(app: &mut KinoraApp, ui: &mut egui::Ui, c: &Colors, places: &[Place]) {
     let height = 290.0_f32.min(width * 0.56).max(200.0);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let painter = ui.painter().with_clip_rect(rect);
-    painter.rect_filled(rect, egui::Rounding::same(14.0), c.panel_alt);
-    painter.rect_stroke(
-        rect,
-        egui::Rounding::same(14.0),
-        Stroke::new(1.0_f32, c.border),
-    );
+    painter.rect_filled(rect, theme::round(14.0), c.panel_alt);
+    painter.rect_stroke(rect, theme::round(14.0), Stroke::new(1.0_f32, c.border));
     let inner = rect.shrink(18.0);
     for i in 1..6 {
         let x = inner.left() + inner.width() * i as f32 / 6.0;
