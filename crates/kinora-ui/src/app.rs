@@ -719,6 +719,12 @@ impl KinoraApp {
         }
     }
 
+    pub fn toggle_inspector(&mut self) {
+        self.inspector_open = !self.inspector_open;
+        self.project.settings.inspector_open = self.inspector_open;
+        self.dirty = true;
+    }
+
     pub fn toggle_sidebar(&mut self) {
         self.project.settings.sidebar_open = !self.project.settings.sidebar_open;
         self.dirty = true;
@@ -996,14 +1002,6 @@ impl KinoraApp {
                         if controls_left {
                             window_controls(ui, ctx, c);
                         }
-                        let label = if self.project.settings.sidebar_open {
-                            "Collapse sidebar"
-                        } else {
-                            "Expand sidebar"
-                        };
-                        if widgets::icon_button(ui, "panel-left", label).clicked() {
-                            self.toggle_sidebar();
-                        }
                         let (rect, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
                         self.brand.paint_icon(ui.painter(), rect);
                         let logo = ui.add(
@@ -1052,11 +1050,6 @@ impl KinoraApp {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if native && !controls_left {
                             window_controls(ui, ctx, c);
-                        }
-                        if widgets::icon_button(ui, "panel-right", "Toggle inspector").clicked() {
-                            self.inspector_open = !self.inspector_open;
-                            self.project.settings.inspector_open = self.inspector_open;
-                            self.dirty = true;
                         }
                         if widgets::painted_icon_button_enabled(
                             ui,
@@ -1213,11 +1206,8 @@ impl KinoraApp {
     }
 
     fn draw_sidebar(&mut self, ctx: &egui::Context, c: &Colors) {
-        let target = if self.project.settings.sidebar_open {
-            224.0
-        } else {
-            0.0
-        };
+        let open = self.project.settings.sidebar_open;
+        let target = if open { 224.0 } else { 64.0 };
         let width = if theme::animations() {
             ctx.animate_value_with_time(
                 Id::new("kinora-sidebar-width"),
@@ -1227,29 +1217,80 @@ impl KinoraApp {
         } else {
             target
         };
-        if width < 1.0 {
-            return;
-        }
         egui::SidePanel::left("kinora-nav")
             .exact_width(width)
             .resizable(false)
             .frame(
                 Frame::none()
                     .fill(c.panel)
-                    .inner_margin(Margin::symmetric(12.0, 12.0)),
+                    .inner_margin(Margin::symmetric(if open { 12.0 } else { 8.0 }, 10.0)),
             )
             .show(ctx, |ui| {
                 ui.set_clip_rect(ui.max_rect());
-                if width < 40.0 {
+                let lang = self.lang();
+
+                if !open {
+                    ui.vertical_centered(|ui| {
+                        if widgets::icon_button(ui, "chevron-right", "Expand sidebar").clicked() {
+                            self.toggle_sidebar();
+                        }
+                        ui.add_space(theme::GAP_SM);
+                        if widgets::primary_icon_button(
+                            ui,
+                            "user-plus",
+                            self.t("sidebar.new_person"),
+                            c,
+                        )
+                        .clicked()
+                        {
+                            self.modal = Some(Modal::Person(PersonForm::new()));
+                        }
+                        ui.add_space(theme::GAP_SM);
+                        for view in View::NAV {
+                            let active = self.view == view
+                                || (view == View::People && self.view == View::Person);
+                            if rail_icon(ui, c, view, active, view.label_in(lang)).clicked() {
+                                self.view = view;
+                            }
+                            ui.add_space(2.0);
+                        }
+                    });
+                    ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
+                        if rail_icon(
+                            ui,
+                            c,
+                            View::Settings,
+                            self.view == View::Settings,
+                            View::Settings.label_in(lang),
+                        )
+                        .clicked()
+                        {
+                            self.view = View::Settings;
+                        }
+                    });
                     return;
                 }
+
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(self.project.meta.title.clone())
+                            .size(10.0)
+                            .family(theme::strong())
+                            .color(c.faint),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if widgets::icon_button(ui, "chevron-left", "Collapse sidebar").clicked() {
+                            self.toggle_sidebar();
+                        }
+                    });
+                });
+                ui.add_space(theme::GAP_SM);
                 if widgets::primary_button_full(ui, "user-plus", self.t("sidebar.new_person"))
                     .clicked()
                 {
                     self.modal = Some(Modal::Person(PersonForm::new()));
                 }
                 ui.add_space(theme::GAP_MD);
-                let lang = self.lang();
                 for view in View::NAV {
                     let active =
                         self.view == view || (view == View::People && self.view == View::Person);
@@ -1278,26 +1319,57 @@ impl KinoraApp {
     }
 
     fn draw_inspector(&mut self, ctx: &egui::Context, c: &Colors) {
-        let wide = ctx.screen_rect().width() > 1120.0;
-        if !wide
-            || !self.inspector_open
-            || matches!(
-                self.view,
-                View::Person | View::Settings | View::Reports | View::Statistics
-            )
-        {
+        if ctx.screen_rect().width() <= 1120.0 {
             return;
         }
+        let open = self.inspector_open;
+        let target = if open { 326.0 } else { 44.0 };
+        let width = if theme::animations() {
+            ctx.animate_value_with_time(
+                Id::new("kinora-inspector-width"),
+                target,
+                0.16 * theme::animation_speed(),
+            )
+        } else {
+            target
+        };
         egui::SidePanel::right("kinora-inspector")
-            .exact_width(326.0)
+            .exact_width(width)
             .resizable(false)
             .frame(
                 Frame::none()
                     .fill(c.panel)
-                    .inner_margin(Margin::symmetric(14.0, 14.0)),
+                    .inner_margin(Margin::symmetric(if open { 14.0 } else { 6.0 }, 10.0)),
             )
             .show(ctx, |ui| {
+                ui.set_clip_rect(ui.max_rect());
                 let lang = self.lang();
+                if width < 200.0 {
+                    ui.vertical_centered(|ui| {
+                        if widgets::icon_button(ui, "chevron-left", "Open inspector").clicked() {
+                            self.toggle_inspector();
+                        }
+                        ui.add_space(theme::GAP_MD);
+                        if let Some(person) = self
+                            .selected
+                            .clone()
+                            .and_then(|id| self.project.person(&id))
+                        {
+                            let initials = person.initials();
+                            let id = person.id.clone();
+                            if widgets::avatar(ui, &initials, 32.0, &id, c)
+                                .interact(Sense::click())
+                                .on_hover_text("Open inspector")
+                                .clicked()
+                            {
+                                self.toggle_inspector();
+                            }
+                        } else {
+                            crate::lucide::icon(ui, "user-round", theme::ICON_LG, c.faint);
+                        }
+                    });
+                    return;
+                }
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(i18n::tr(lang, "inspector.title").to_uppercase())
@@ -1306,8 +1378,9 @@ impl KinoraApp {
                             .color(c.faint),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if widgets::icon_button(ui, "x", "Hide inspector").clicked() {
-                            self.inspector_open = false;
+                        if widgets::icon_button(ui, "chevron-right", "Collapse inspector").clicked()
+                        {
+                            self.toggle_inspector();
                         }
                     });
                 });
@@ -2100,6 +2173,40 @@ impl eframe::App for KinoraApp {
             }
         }
     }
+}
+
+fn rail_icon(
+    ui: &mut egui::Ui,
+    c: &Colors,
+    view: View,
+    active: bool,
+    label: &str,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::click());
+    let hover = theme::anim(ui.ctx(), response.id, response.hovered());
+    if active {
+        ui.painter()
+            .rect_filled(rect, theme::round(10.0), c.accent_soft);
+    } else if hover > 0.01 {
+        ui.painter().rect_filled(
+            rect,
+            theme::round(10.0),
+            theme::alpha(c.panel_alt, (220.0 * hover) as u8),
+        );
+    }
+    crate::lucide::paint(
+        ui.painter(),
+        egui::Rect::from_center_size(rect.center(), Vec2::splat(theme::ICON_MD)),
+        view.glyph(),
+        if active {
+            c.accent
+        } else {
+            theme::mix(c.muted, c.text, hover)
+        },
+    );
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label)
 }
 
 fn nav_item(

@@ -200,6 +200,30 @@ pub fn icon_button(ui: &mut Ui, name: &str, tooltip: &str) -> Response {
         .on_hover_text(tooltip)
 }
 
+/// A square primary action for the icon rail.
+pub fn primary_icon_button(ui: &mut Ui, icon: &str, tooltip: &str, c: &Colors) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::click());
+    let hover = theme::anim(ui.ctx(), response.id, response.hovered());
+    let fill = theme::mix(c.accent, c.accent_hover, hover);
+    ui.painter().rect_filled(rect, theme::round(10.0), fill);
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand(1.5),
+            theme::round(10.0),
+            Stroke::new(2.0_f32, c.accent),
+        );
+    }
+    crate::lucide::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(theme::ICON_LG)),
+        icon,
+        c.on_accent,
+    );
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tooltip)
+}
+
 /// A primary action that fills the available width, for the navigation rail.
 pub fn primary_button_full(ui: &mut Ui, icon: &str, text: &str) -> Response {
     let c = colors(ui);
